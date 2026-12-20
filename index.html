@@ -1,0 +1,2436 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ЧИСТО ДЛЯ МЕНЯ — Sci-Fi комната</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Exo+2:wght@400;600;800&display=swap" rel="stylesheet">
+
+<!-- Three.js и OrbitControls одной версии (0.164.1), подключение через importmap -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+  }
+}
+</script>
+
+<style>
+/* ============================================================
+   ПАЛИТРА: чёрный / графит / циан / пурпур / белый + маджента
+   ============================================================ */
+:root{
+  --c1:#00e5ff; --c2:#a855f7; --mag:#ff2fd6;
+  --bg:#05060d; --panel:rgba(10,13,22,.86); --line:#1d2438;
+  --txt:#e9edfa; --dim:#8b94ad; --ok:#3dff9a; --warn:#ffb020; --bad:#ff3d5e;
+  --disp:"Russo One",system-ui,sans-serif; --body:"Exo 2",system-ui,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font-family:var(--body)}
+button{font-family:var(--body);cursor:pointer}
+#scene{position:fixed;inset:0}
+#scene canvas{display:block}
+
+/* ---- сканлайны и виньетка поверх 3D ---- */
+.fx{position:fixed;inset:0;pointer-events:none;z-index:3}
+.fx.vignette{background:radial-gradient(ellipse at 50% 42%,transparent 52%,rgba(2,3,10,.62) 100%)}
+.fx.scan{background:repeating-linear-gradient(0deg,rgba(255,255,255,.028) 0 1px,transparent 1px 3px);opacity:.5;mix-blend-mode:overlay}
+
+/* ---- верхняя панель ---- */
+#topbar{position:fixed;top:0;left:0;right:0;height:60px;z-index:20;display:flex;align-items:center;gap:14px;padding:0 16px;
+  background:linear-gradient(180deg,rgba(7,9,17,.92),rgba(7,9,17,.62));backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line)}
+#topbar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
+  background:linear-gradient(90deg,transparent,var(--c1) 30%,var(--c2) 70%,transparent);opacity:.7}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand svg{flex:none;filter:drop-shadow(0 0 6px var(--c1))}
+.brand h1{font-family:var(--disp);font-size:19px;letter-spacing:2px;white-space:nowrap;
+  background:linear-gradient(90deg,var(--c1),#fff 45%,var(--c2));-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:hue 9s linear infinite}
+@keyframes hue{0%,100%{filter:hue-rotate(0)}50%{filter:hue-rotate(18deg)}}
+.brand .tag{font-size:10px;letter-spacing:2.5px;color:var(--dim);border:1px solid var(--line);padding:3px 8px;border-radius:4px;white-space:nowrap}
+#topbar .sp{flex:1}
+.chip{font-size:11px;color:var(--dim);border:1px solid var(--line);background:rgba(13,17,28,.7);padding:5px 10px;border-radius:6px;letter-spacing:1px}
+#fps{min-width:74px;text-align:center;color:var(--c1);font-weight:600}
+.icobtn{width:40px;height:40px;border-radius:9px;border:1px solid var(--line);background:rgba(13,17,28,.8);color:var(--txt);
+  display:flex;align-items:center;justify-content:center;transition:.18s}
+.icobtn:hover{border-color:var(--c1);box-shadow:0 0 14px rgba(0,229,255,.35);transform:translateY(-1px)}
+.icobtn.off{color:var(--bad);border-color:#3a1b28}
+.icobtn svg{width:20px;height:20px}
+
+/* ---- подсказка по управлению (на русском) ---- */
+#hint{position:fixed;left:16px;bottom:16px;z-index:15;max-width:330px;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;padding:13px 15px;backdrop-filter:blur(12px);box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#hint h4{font-family:var(--disp);font-size:11px;letter-spacing:3px;color:var(--c1);margin-bottom:9px}
+#hint .row{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#c6cde0;margin:5px 0}
+kbd{font-family:var(--body);font-size:10.5px;font-weight:600;color:var(--c1);background:#0d1220;border:1px solid #263050;
+  border-bottom-width:2px;border-radius:5px;padding:2px 7px;white-space:nowrap}
+#hint .mob{display:none}
+#hint.min .row{display:none}
+#hint.min h4{margin:0}
+
+/* ---- пульт управления (постоянно видимая панель) ---- */
+#panel{position:fixed;top:74px;right:14px;bottom:14px;width:296px;z-index:15;display:flex;flex-direction:column;
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(14px);
+  box-shadow:0 14px 50px rgba(0,0,0,.55);overflow:hidden}
+#panel .phead{padding:13px 16px 11px;border-bottom:1px solid var(--line);
+  background:linear-gradient(135deg,rgba(0,229,255,.09),rgba(168,85,247,.09))}
+#panel .phead h2{font-family:var(--disp);font-size:13px;letter-spacing:3px;display:flex;align-items:center;gap:8px}
+#panel .phead h2::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.4}}
+.specs{display:flex;flex-wrap:wrap;gap:4px;margin-top:9px}
+.specs span{font-size:9px;letter-spacing:1px;color:var(--c1);border:1px solid #1e3a4a;background:rgba(0,229,255,.06);padding:2px 6px;border-radius:4px}
+.specs span.p{color:var(--c2);border-color:#33234d;background:rgba(168,85,247,.07)}
+#pbody{flex:1;overflow-y:auto;padding:6px 16px 16px}
+.sec{margin-top:14px}
+.sec h3{font-size:10px;letter-spacing:3px;color:var(--dim);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.sec h3::before{content:"";width:16px;height:2px;background:linear-gradient(90deg,var(--c1),var(--c2));border-radius:2px}
+.ctl{margin-bottom:11px}
+.ctl .lab{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#c6cde0;margin-bottom:5px}
+.ctl .val{font-size:10.5px;font-weight:600;color:var(--c1);background:#0d1220;border:1px solid #1e2a44;padding:1px 7px;border-radius:4px;min-width:44px;text-align:center}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:3px;background:#1a2136;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--c1);
+  border:2px solid #05060d;box-shadow:0 0 10px var(--c1);cursor:pointer;transition:.15s}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2);box-shadow:0 0 16px var(--c1)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--c1);border:2px solid #05060d;box-shadow:0 0 10px var(--c1);cursor:pointer}
+input[type=range]::-moz-range-track{height:4px;border-radius:3px;background:#1a2136}
+.switchrow{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#c6cde0;margin-bottom:10px}
+.switch{position:relative;width:40px;height:22px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch i{position:absolute;inset:0;border-radius:20px;background:#1a2136;border:1px solid #263050;transition:.2s;cursor:pointer}
+.switch i::before{content:"";position:absolute;left:3px;top:2.5px;width:15px;height:15px;border-radius:50%;background:#5a6480;transition:.2s}
+.switch input:checked+i{background:linear-gradient(90deg,var(--c1),var(--c2));border-color:transparent;box-shadow:0 0 12px rgba(0,229,255,.4)}
+.switch input:checked+i::before{transform:translateX(17px);background:#fff}
+select{width:100%;background:#0d1220;color:var(--txt);border:1px solid #263050;border-radius:8px;padding:8px 10px;font-family:var(--body);font-size:12px;outline:none}
+select:focus{border-color:var(--c1)}
+.colorrow{display:flex;align-items:center;gap:8px}
+input[type=color]{width:40px;height:32px;border:1px solid #263050;border-radius:8px;background:#0d1220;padding:2px;cursor:pointer}
+.sw{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;transition:.15s;flex:none}
+.sw:hover{transform:scale(1.15)}
+.sw.on{border-color:#fff;box-shadow:0 0 10px currentColor}
+.btn{width:100%;padding:9px 12px;border-radius:9px;border:1px solid #263050;background:#10141f;color:var(--txt);
+  font-size:12px;font-weight:600;letter-spacing:.5px;transition:.16s;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{border-color:var(--c1);box-shadow:0 0 14px rgba(0,229,255,.3);transform:translateY(-1px)}
+.btn:active{transform:scale(.97)}
+.btn.prim{background:linear-gradient(90deg,var(--c1),var(--c2));color:#041018;border:none;font-family:var(--disp);letter-spacing:1px}
+.btn.prim:hover{box-shadow:0 0 22px rgba(0,229,255,.55)}
+.btnrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.legend .btn{justify-content:flex-start;margin-bottom:7px;text-align:left}
+.legend .dot{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
+.legend small{display:block;font-weight:400;color:var(--dim);font-size:10px;margin-top:1px}
+.legend .tx{flex:1}
+
+/* ---- кастомный скроллбар в стиле комнаты ---- */
+#pbody::-webkit-scrollbar,#stage::-webkit-scrollbar{width:9px}
+#pbody::-webkit-scrollbar-track,#stage::-webkit-scrollbar-track{background:#0a0d16;border-radius:8px}
+#pbody::-webkit-scrollbar-thumb,#stage::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--c1),var(--c2));border-radius:8px;border:2px solid #0a0d16}
+#pbody::-webkit-scrollbar-thumb:hover{background:var(--c1)}
+#pbody{scrollbar-width:thin;scrollbar-color:var(--c1) #0a0d16}
+
+/* ---- тултип наведения ---- */
+#tooltip{position:fixed;z-index:30;pointer-events:none;background:rgba(8,11,20,.94);border:1px solid var(--c1);
+  border-radius:8px;padding:7px 11px;font-size:12px;display:none;box-shadow:0 0 18px rgba(0,229,255,.35);max-width:260px}
+#tooltip b{color:var(--c1);font-family:var(--disp);font-size:11px;letter-spacing:1px;display:block;margin-bottom:2px}
+#tooltip span{color:#c6cde0;font-size:11px}
+
+/* ---- тост ---- */
+#toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);z-index:40;background:rgba(8,11,20,.95);
+  border:1px solid var(--c2);border-radius:10px;padding:10px 18px;font-size:13px;opacity:0;transition:.3s;pointer-events:none;
+  box-shadow:0 0 24px rgba(168,85,247,.4)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---- игровой оверлей ---- */
+#overlay{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;background:radial-gradient(ellipse at 50% 30%,rgba(10,14,26,.97),rgba(3,4,10,.99))}
+body.playing #overlay{display:flex}
+body.playing #panel,body.playing #hint,body.playing #topbar,body.playing #tooltip{opacity:0;pointer-events:none}
+#ohead{height:56px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line);
+  background:linear-gradient(90deg,rgba(0,229,255,.07),rgba(168,85,247,.07))}
+#otitle{font-family:var(--disp);font-size:16px;letter-spacing:2px;color:#fff;text-shadow:0 0 14px var(--c1)}
+#ochip{font-size:12px;color:var(--c1);border:1px solid #1e3a4a;padding:4px 12px;border-radius:6px;background:rgba(0,229,255,.06);letter-spacing:1px}
+#ohead .sp{flex:1}
+.obtn{padding:8px 14px;border-radius:8px;border:1px solid #263050;background:#10141f;color:var(--txt);font-size:12px;font-weight:600;transition:.15s}
+.obtn:hover{border-color:var(--c1);box-shadow:0 0 12px rgba(0,229,255,.35)}
+.obtn.exit{border-color:#4a2333;color:#ff9db1}
+.obtn.exit:hover{border-color:var(--bad);box-shadow:0 0 12px rgba(255,61,94,.4)}
+#stage{flex:1;display:flex;align-items:center;justify-content:center;position:relative;padding:12px;min-height:0}
+#stage canvas{border:1px solid #223052;border-radius:6px;box-shadow:0 0 70px rgba(0,229,255,.22),0 0 140px rgba(168,85,247,.14);background:#000;touch-action:none}
+.corner{position:absolute;width:26px;height:26px;border:2px solid var(--c1);opacity:.8;pointer-events:none;filter:drop-shadow(0 0 6px var(--c1))}
+#ofhint{flex:none;text-align:center;padding:9px;font-size:11.5px;color:var(--dim);border-top:1px solid var(--line);letter-spacing:.4px}
+#ofhint kbd{margin:0 2px}
+
+/* ---- сенсорные кнопки управления в играх ---- */
+.pad{position:absolute;bottom:18px;display:none;gap:10px;z-index:5}
+body.coarse.playing .pad{display:flex}
+.pad.left{left:18px}.pad.right{right:18px}
+.pbtn{width:58px;height:58px;border-radius:14px;border:1px solid var(--c1);background:rgba(10,16,28,.72);color:var(--c1);
+  font-size:20px;font-weight:800;font-family:var(--disp);touch-action:none;user-select:none;-webkit-user-select:none;
+  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+.pbtn:active{background:rgba(0,229,255,.3)}
+.pbtn.wide{width:76px;font-size:12px;letter-spacing:1px}
+.pbtn.fire{border-color:var(--mag);color:var(--mag)}
+.dpad{display:grid;grid-template-columns:repeat(3,50px);grid-template-rows:repeat(2,50px);gap:6px}
+.dpad .pbtn{width:50px;height:50px}
+
+/* ---- загрузочный экран ---- */
+#loader{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .6s}
+#loader.hide{opacity:0;pointer-events:none}
+.ring{width:74px;height:74px;border-radius:50%;border:3px solid transparent;border-top-color:var(--c1);border-right-color:var(--c2);animation:spin 1s linear infinite;box-shadow:0 0 30px rgba(0,229,255,.25)}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loader h1{font-family:var(--disp);font-size:26px;letter-spacing:4px;background:linear-gradient(90deg,var(--c1),#fff,var(--c2));-webkit-background-clip:text;background-clip:text;color:transparent}
+#lstatus{font-size:12px;color:var(--dim);letter-spacing:2px}
+
+/* ---- мобильная раскладка ---- */
+@media (max-width:920px){
+  .brand h1{font-size:14px}.brand .tag{display:none}
+  #hint{left:10px;top:68px;bottom:auto;max-width:250px;padding:9px 12px}
+  #hint .desk{display:none}#hint .mob{display:flex}
+  #panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:190px}
+  #pbody{display:flex;gap:20px;overflow-x:auto;overflow-y:hidden;padding:10px 14px}
+  #pbody::-webkit-scrollbar{height:7px}
+  .sec{min-width:230px;margin-top:0}
+  #panel .phead{padding:8px 14px}.specs{display:none}
+  #otitle{font-size:12px}#ochip{display:none}
+  .obtn{padding:7px 9px;font-size:11px}
+}
+</style>
+</head>
+<body>
+
+<!-- загрузочный экран -->
+<div id="loader">
+  <div class="ring"></div>
+  <h1>ЧИСТО ДЛЯ МЕНЯ</h1>
+  <div id="lstatus">СОБИРАЕМ БЕРЛОГУ · ГЕОМЕТРИЯ · СВЕТ · НЕОН</div>
+</div>
+
+<!-- 3D-сцена -->
+<div id="scene"></div>
+<div class="fx vignette"></div>
+<div class="fx scan"></div>
+
+<!-- верхняя панель -->
+<header id="topbar">
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 30 30"><polygon points="15,2 27,9 27,21 15,28 3,21 3,9" fill="none" stroke="#00e5ff" stroke-width="2"/><polygon points="15,8 21,11.5 21,18.5 15,22 9,18.5 9,11.5" fill="#a855f7" opacity=".85"/></svg>
+    <h1>ЧИСТО ДЛЯ МЕНЯ</h1>
+    <span class="tag">SCI-FI · ЛИЧНАЯ БЕРЛОГА</span>
+  </div>
+  <div class="sp"></div>
+  <span class="chip" id="fps">— FPS</span>
+  <button class="icobtn" id="btnSound" title="Звук вкл/выкл">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor" stroke="none"/><path class="w1" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="w2" d="M18.5 5.5a9 9 0 0 1 0 13"/><line class="mx" x1="16" y1="9" x2="22" y2="15" style="display:none"/><line class="mx" x1="22" y1="9" x2="16" y2="15" style="display:none"/></svg>
+  </button>
+  <button class="icobtn" id="btnHelp" title="Подсказка">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.5 2.5 0 1 1 3.4 2.3c-.8.3-.9 1-.9 1.7"/><circle cx="12" cy="17" r=".5" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<!-- подсказка по управлению на русском -->
+<div id="hint">
+  <h4>УПРАВЛЕНИЕ</h4>
+  <div class="row desk"><kbd>ЛКМ</kbd> вращение камеры</div>
+  <div class="row desk"><kbd>Колесо</kbd> приближение / отдаление</div>
+  <div class="row desk"><kbd>ПКМ</kbd> панорама</div>
+  <div class="row desk"><kbd>Клик</kbd> по предмету — действие</div>
+  <div class="row desk"><kbd>WASD</kbd><kbd>Space</kbd> игры · <kbd>P</kbd> пауза · <kbd>R</kbd> заново · <kbd>Esc</kbd> выход</div>
+  <div class="row mob"><kbd>Палец</kbd> вращение · <kbd>Щипок</kbd> зум</div>
+  <div class="row mob"><kbd>Тап</kbd> по предмету — действие</div>
+</div>
+
+<!-- пульт комнаты: постоянная панель управления -->
+<aside id="panel">
+  <div class="phead">
+    <h2>ПУЛЬТ КОМНАТЫ</h2>
+    <div class="specs">
+      <span>RTX 5090</span><span>128 ГБ RAM</span><span>SSD 5 ТБ</span><span class="p">ЭКРАН 5 М</span><span class="p">128 КЛАВИШ</span><span class="p">ТВ 50″</span><span>PS5 PRO</span>
+    </div>
+  </div>
+  <div id="pbody">
+    <div class="sec legend">
+      <h3>БЫСТРЫЕ ДЕЙСТВИЯ</h3>
+      <button class="btn" id="qDoor"><span class="dot" style="color:#00e5ff;background:#00e5ff"></span><span class="tx">Дверь<small>открыть / закрыть шлюз</small></span></button>
+      <button class="btn" id="qWT"><span class="dot" style="color:#3dff9a;background:#3dff9a"></span><span class="tx">War Thunder<small>ПК + монитор 5 м → играть</small></span></button>
+      <button class="btn" id="qGTA"><span class="dot" style="color:#ff2fd6;background:#ff2fd6"></span><span class="tx">GTA VI<small>PS5 Pro + ТВ → играть</small></span></button>
+      <button class="btn" id="qTV"><span class="dot" style="color:#a855f7;background:#a855f7"></span><span class="tx">Телевизор 50″<small>вкл / выкл</small></span></button>
+      <button class="btn" id="qChand"><span class="dot" style="color:#fff;background:#fff"></span><span class="tx">Люстры<small>большие кольца — вкл / выкл</small></span></button>
+    </div>
+    <div class="sec">
+      <h3>СВЕТ</h3>
+      <div class="ctl"><div class="lab">Яркость люстр<span class="val" id="vChand">×1.00</span></div><input type="range" id="rChand" min="0" max="2" step="0.01" value="1"></div>
+      <div class="ctl"><div class="lab">Неон-подсветка<span class="val" id="vNeon">×1.00</span></div><input type="range" id="rNeon" min="0" max="2" step="0.01" value="1"></div>
+      <div class="switchrow">Настольная лампа<label class="switch"><input type="checkbox" id="tLamp" checked><i></i></label></div>
+      <div class="ctl"><div class="lab">Цвет неона</div>
+        <div class="colorrow">
+          <input type="color" id="colNeon" value="#00e5ff">
+          <button class="sw on" data-c="#00e5ff" style="background:#00e5ff;color:#00e5ff"></button>
+          <button class="sw" data-c="#a855f7" style="background:#a855f7;color:#a855f7"></button>
+          <button class="sw" data-c="#ff2fd6" style="background:#ff2fd6;color:#ff2fd6"></button>
+          <button class="sw" data-c="#7cff4f" style="background:#7cff4f;color:#7cff4f"></button>
+          <button class="sw" data-c="#ffb020" style="background:#ffb020;color:#ffb020"></button>
+        </div>
+      </div>
+    </div>
+    <div class="sec">
+      <h3>АТМОСФЕРА</h3>
+      <div class="ctl"><div class="lab">Свечение (bloom)<span class="val" id="vBloom">×0.55</span></div><input type="range" id="rBloom" min="0" max="2" step="0.01" value="0.55"></div>
+      <div class="ctl"><div class="lab">Туман / дымка<span class="val" id="vFog">40%</span></div><input type="range" id="rFog" min="0" max="0.03" step="0.0005" value="0.012"></div>
+      <div class="ctl"><div class="lab">Пылинки в лучах<span class="val" id="vDust">60%</span></div><input type="range" id="rDust" min="0" max="1" step="0.01" value="0.6"></div>
+    </div>
+    <div class="sec">
+      <h3>КАМЕРА</h3>
+      <div class="switchrow">Авто-облёт<label class="switch"><input type="checkbox" id="tAuto"><i></i></label></div>
+      <div class="ctl"><div class="lab">Скорость облёта<span class="val" id="vCam">×0.60</span></div><input type="range" id="rCamSpeed" min="0.1" max="3" step="0.05" value="0.6"></div>
+      <button class="btn" id="btnHome">⌂ Камера домой</button>
+    </div>
+    <div class="sec">
+      <h3>СИСТЕМА</h3>
+      <div class="ctl"><div class="lab">Качество рендера</div>
+        <select id="selQ"><option value="low">Низкое — слабые устройства</option><option value="med">Среднее — баланс</option><option value="high" selected>Высокое — полный жир</option></select>
+      </div>
+      <div class="ctl"><div class="lab">Громкость<span class="val" id="vVol">70%</span></div><input type="range" id="rVol" min="0" max="1" step="0.01" value="0.7"></div>
+      <div class="btnrow" style="margin-bottom:8px">
+        <button class="btn" id="btnRand">🎲 Рандом</button>
+        <button class="btn" id="btnReset">↺ Сброс</button>
+      </div>
+      <button class="btn prim" id="btnShot">📸 СКРИНШОТ СЦЕНЫ</button>
+    </div>
+  </div>
+</aside>
+
+<div id="tooltip"><b></b><span></span></div>
+<div id="toast"></div>
+
+<!-- полноэкранный режим игры -->
+<div id="overlay">
+  <div id="ohead">
+    <span id="otitle">WAR THUNDER</span>
+    <span id="ochip">—</span>
+    <div class="sp"></div>
+    <button class="obtn" id="oPause">⏸ Пауза</button>
+    <button class="obtn" id="oRestart">↺ Заново</button>
+    <button class="obtn" id="oSound">🔊</button>
+    <button class="obtn exit" id="oExit">✕ Выйти · ESC</button>
+  </div>
+  <div id="stage">
+    <span class="corner" style="top:10px;left:10px;border-right:none;border-bottom:none"></span>
+    <span class="corner" style="top:10px;right:10px;border-left:none;border-bottom:none"></span>
+    <span class="corner" style="bottom:10px;left:10px;border-right:none;border-top:none"></span>
+    <span class="corner" style="bottom:10px;right:10px;border-left:none;border-top:none"></span>
+    <!-- сюда монтируется canvas игры (он же текстура экрана в 3D) -->
+    <div class="pad left" id="padMove">
+      <div class="dpad">
+        <span></span><button class="pbtn" data-k="KeyW">▲</button><span></span>
+        <button class="pbtn" data-k="KeyA">◀</button><button class="pbtn" data-k="KeyS">▼</button><button class="pbtn" data-k="KeyD">▶</button>
+      </div>
+    </div>
+    <div class="pad right" id="padAct"></div>
+  </div>
+  <div id="ofhint"></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ================================================================
+   ПАЛИТРА КОМНАТЫ «ЧИСТО ДЛЯ МЕНЯ» — Sci-Fi
+   чёрный / графит / неоновый циан / пурпур / белый
+   ================================================================ */
+const PAL = {
+  black:0x07080f, graphite:0x161a26, graphite2:0x232a3a, white:0xf2f5ff,
+  cyan:0x00e5ff, purple:0xa855f7, magenta:0xff2fd6, warm:0xffd9a0,
+  amber:0xffb020, ok:0x3dff9a, bad:0xff3d5e, blue:0x2f6bff
+};
+
+/* Глобальные настройки (синхронизированы с пультом) */
+const S = {
+  chand:1, neon:1, bloom:0.55, fog:0.012, dust:0.6,
+  auto:false, camSpeed:0.6, vol:0.7, muted:false, quality:'high',
+  neonHex:'#00e5ff', neon2Hex:'#a855f7',
+  lampOn:true, ch1:true, ch2:true, door:false, pc:false, tv:false, ps:false
+};
+const DEFAULTS = JSON.parse(JSON.stringify(S));
+const COARSE = matchMedia('(pointer:coarse)').matches;
+if (COARSE){ document.body.classList.add('coarse'); S.quality='med'; }
+
+const $ = id => document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const angDiff=(a,b)=>((b-a+Math.PI*3)%(Math.PI*2))-Math.PI;
+const rnd=(a=1,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a);
+const F=(s,w=700)=>`${w} ${s}px "Russo One","Arial",sans-serif`;
+const FB=(s,w=600)=>`${w} ${s}px "Exo 2","Arial",sans-serif`;
+const fmt$=n=>n.toLocaleString('ru-RU');
+
+/* ================================================================
+   ЗВУК: WebAudio, всё синтезируется на лету.
+   Каждый звук привязан к видимому событию. Общий mute сверху.
+   ================================================================ */
+const AC = { ctx:null, master:null, gameNodes:[], siren:null };
+function initAudio(){
+  if (AC.ctx) { if (AC.ctx.state==='suspended') AC.ctx.resume(); return; }
+  try{
+    AC.ctx = new (window.AudioContext||window.webkitAudioContext)();
+    AC.master = AC.ctx.createGain(); AC.master.connect(AC.ctx.destination);
+    applyVolume();
+    // тихий sci-fi гул комнаты — фон берлоги
+    const o1=AC.ctx.createOscillator(), o2=AC.ctx.createOscillator(), g=AC.ctx.createGain(), f=AC.ctx.createBiquadFilter();
+    o1.type='sawtooth'; o1.frequency.value=46; o2.type='sine'; o2.frequency.value=92.5;
+    f.type='lowpass'; f.frequency.value=210; g.gain.value=0.016;
+    const lfo=AC.ctx.createOscillator(), lg=AC.ctx.createGain();
+    lfo.frequency.value=0.07; lg.gain.value=70; lfo.connect(lg); lg.connect(f.frequency);
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(AC.master);
+    o1.start(); o2.start(); lfo.start();
+  }catch(e){}
+}
+function applyVolume(){ if(AC.master) AC.master.gain.value = S.muted?0:Math.pow(S.vol,1.4)*0.9; }
+function beep(fr=880,dur=0.08,type='square',vol=0.2,delay=0){
+  if(!AC.ctx||S.muted) return;
+  try{
+    const t=AC.ctx.currentTime+delay, o=AC.ctx.createOscillator(), g=AC.ctx.createGain();
+    o.type=type; o.frequency.value=fr;
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g); g.connect(AC.master); o.start(t); o.stop(t+dur+0.02);
+  }catch(e){}
+}
+function sweep(f1,f2,dur=0.4,vol=0.18,type='sawtooth'){
+  if(!AC.ctx||S.muted) return;
+  try{
+    const t=AC.ctx.currentTime, o=AC.ctx.createOscillator(), g=AC.ctx.createGain();
+    o.type=type; o.frequency.setValueAtTime(f1,t); o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g); g.connect(AC.master); o.start(t); o.stop(t+dur+0.02);
+  }catch(e){}
+}
+function noiseBurst(dur=0.2,freq=1200,vol=0.3,delay=0){
+  if(!AC.ctx||S.muted) return;
+  try{
+    const t=AC.ctx.currentTime+delay, len=Math.max(1,(dur*AC.ctx.sampleRate)|0);
+    const buf=AC.ctx.createBuffer(1,len,AC.ctx.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+    const src=AC.ctx.createBufferSource(); src.buffer=buf;
+    const f=AC.ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=freq;
+    const g=AC.ctx.createGain(); g.gain.value=vol;
+    src.connect(f); f.connect(g); g.connect(AC.master); src.start(t);
+  }catch(e){}
+}
+function stopGameAudio(){
+  AC.gameNodes.forEach(n=>{try{n.stop?n.stop():n.disconnect();}catch(e){}});
+  AC.gameNodes=[]; AC.siren=null;
+}
+function makeEngine(baseFr){
+  if(!AC.ctx) return null;
+  try{
+    const o=AC.ctx.createOscillator(), g=AC.ctx.createGain(), f=AC.ctx.createBiquadFilter();
+    o.type='sawtooth'; o.frequency.value=baseFr; f.type='lowpass'; f.frequency.value=420; g.gain.value=0;
+    o.connect(f); f.connect(g); g.connect(AC.master); o.start();
+    AC.gameNodes.push(o); return {o,g,f};
+  }catch(e){ return null; }
+}
+function makeSkidNoise(){
+  if(!AC.ctx) return null;
+  try{
+    const len=AC.ctx.sampleRate, buf=AC.ctx.createBuffer(1,len,AC.ctx.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+    const src=AC.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
+    const f=AC.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=900;
+    const g=AC.ctx.createGain(); g.gain.value=0;
+    src.connect(f); f.connect(g); g.connect(AC.master); src.start();
+    AC.gameNodes.push(src); return {g};
+  }catch(e){ return null; }
+}
+
+/* ================================================================
+   THREE.JS: рендерер, сцена, камера, OrbitControls, пост-обработка
+   ================================================================ */
+let renderer, scene, camera, controls, composer, bloomPass;
+try{
+  renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+}catch(e){
+  $('lstatus').textContent = 'WebGL недоступен в этом браузере 😢'; throw e;
+}
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+$('scene').appendChild(renderer.domElement);
+
+scene = new THREE.Scene();
+scene.background = new THREE.Color(0x06070f);
+scene.fog = new THREE.FogExp2(0x06070f, S.fog);
+
+/* Камера стартует так, что видно всю комнату-макет целиком */
+camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 120);
+const CAM_HOME = { pos:new THREE.Vector3(10.8,6.9,12.8), tgt:new THREE.Vector3(0,1.25,-0.5) };
+camera.position.set(24,14,26); // стартовая точка для эффектного влёта
+
+controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(CAM_HOME.tgt);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.minDistance = 3.2; controls.maxDistance = 30;
+controls.maxPolarAngle = 1.52; controls.minPolarAngle = 0.12;
+controls.autoRotateSpeed = S.camSpeed*2;
+controls.addEventListener('change', ()=>{ // не даём улететь таргету за пределы макета
+  controls.target.x=clamp(controls.target.x,-9,9);
+  controls.target.y=clamp(controls.target.y,0.2,4.2);
+  controls.target.z=clamp(controls.target.z,-7,7);
+});
+
+/* Мягкое окружение для PBR-бликов — генерируется процедурно, без внешних файлов */
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.22;
+  pmrem.dispose();
+}
+
+/* Пост-обработка: bloom для неона */
+composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight), S.bloom, 0.5, 0.8);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+/* ================================================================
+   ФАБРИКИ МАТЕРИАЛОВ И ГЕОМЕТРИИ (всё переиспользуется)
+   ================================================================ */
+const neonRegistry = []; // неоновые материалы: role 'p' (primary) / 's' (secondary)
+function std(color, rough=0.6, metal=0.15, extra={}){
+  return new THREE.MeshStandardMaterial({ color, roughness:rough, metalness:metal, ...extra });
+}
+function neonMat(role='p', baseI=2.4, hex){
+  const c = new THREE.Color(hex ?? (role==='p'?S.neonHex:S.neon2Hex));
+  const m = new THREE.MeshStandardMaterial({ color:0x0a0d16, emissive:c, emissiveIntensity:baseI, roughness:.4, metalness:.1 });
+  m.userData.baseI = baseI; neonRegistry.push({m, role}); return m;
+}
+function glowBasic(role='p', opacity=1, hex){
+  const c = new THREE.Color(hex ?? (role==='p'?S.neonHex:S.neon2Hex));
+  const m = new THREE.MeshBasicMaterial({ color:c, transparent:opacity<1, opacity });
+  m.userData.baseC = c.clone(); neonRegistry.push({m, role, basic:true}); return m;
+}
+const M = {
+  black: std(PAL.black,.55,.35), graphite: std(PAL.graphite,.7,.25),
+  graphite2: std(PAL.graphite2,.55,.3), white: std(PAL.white,.45,.05),
+  metal: std(0x3a4258,.35,.85), dark: std(0x0d1019,.8,.2),
+  fabric: std(0x1b2130,.95,0), duvet: std(0xe8ecf6,.9,0),
+  glass: new THREE.MeshPhysicalMaterial({ color:0x9fd8ff, transparent:true, opacity:0.16, roughness:.08, metalness:0, side:THREE.DoubleSide }),
+  psWhite: std(0xf4f6fb,.35,.05),
+};
+const BOX = new THREE.BoxGeometry(1,1,1);
+const CYL = new THREE.CylinderGeometry(1,1,1,24);
+const SPH = new THREE.SphereGeometry(1,20,14);
+function box(w,h,d,mat,x=0,y=0,z=0,parent=scene,cast=false,recv=false){
+  const m=new THREE.Mesh(BOX,mat); m.scale.set(w,h,d); m.position.set(x,y,z);
+  m.castShadow=cast; m.receiveShadow=recv; parent.add(m); return m;
+}
+function cyl(r,h,mat,x=0,y=0,z=0,parent=scene,cast=false,r2){
+  const g = r2!==undefined ? new THREE.CylinderGeometry(r2,r,h,24) : CYL;
+  const m=new THREE.Mesh(g,mat); if(r2===undefined) m.scale.set(r,h,r);
+  m.position.set(x,y,z); m.castShadow=cast; parent.add(m); return m;
+}
+function sph(r,mat,x=0,y=0,z=0,parent=scene,cast=false){
+  const m=new THREE.Mesh(SPH,mat); m.scale.setScalar(r); m.position.set(x,y,z); m.castShadow=cast; parent.add(m); return m;
+}
+/* Текстура из canvas — всё рисуем кодом, внешних файлов нет */
+function canvasTex(w,h,draw){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8;
+  return {tex:t, canvas:c, ctx:c.getContext('2d'), redraw:()=>{draw(c.getContext('2d'),w,h); t.needsUpdate=true;}};
+}
+function labelPlane(w,h,tex,x,y,z,parent=scene,ry=0){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:tex,transparent:true}));
+  m.position.set(x,y,z); m.rotation.y=ry; parent.add(m); return m;
+}
+
+/* ================================================================
+   ПОЛ И ДВЕ СТЕНЫ — открытый макет (спереди и справа стен нет)
+   Пол 16.5×12.5 м, задняя стена по z=-6, левая по x=-8, высота 4.2 м
+   ================================================================ */
+const floorArt = canvasTex(1024,1024,(g,w,h)=>{
+  g.fillStyle='#10131c'; g.fillRect(0,0,w,h);
+  const rad=g.createRadialGradient(w/2,h/2,80,w/2,h/2,720);
+  rad.addColorStop(0,'rgba(40,50,80,.28)'); rad.addColorStop(1,'rgba(0,0,0,.35)');
+  g.fillStyle=rad; g.fillRect(0,0,w,h);
+  g.strokeStyle='#1d2436'; g.lineWidth=2;
+  for(let i=0;i<=8;i++){ const p=i*128;
+    g.beginPath();g.moveTo(p,0);g.lineTo(p,h);g.stroke();
+    g.beginPath();g.moveTo(0,p);g.lineTo(w,p);g.stroke(); }
+  g.fillStyle='rgba(255,255,255,.02)';
+  for(let i=0;i<160;i++) g.fillRect(rnd(w),rnd(h),rnd(2,26),rnd(2,26));
+});
+{
+  // постамент макета — музейная подача
+  box(16.9,0.18,12.9, M.dark, 0,-0.21,0);
+  const edge = box(16.94,0.03,12.94, neonMat('p',1.6), 0,-0.115,0);
+  edge.castShadow=false;
+  const floor = box(16.5,0.25,12.5, std(0xffffff,.42,.55,{map:floorArt.tex}), 0,-0.125,0, scene, false, true);
+  floor.material.color.set(0xbfc6d8);
+}
+/* Задняя стена собрана из трёх сегментов — между ними проём двери x∈[5.2;7.0] */
+const wallMat = std(0x151928,.88,.12);
+box(13.2,4.2,0.25, wallMat, -1.4,2.1,-6.125, scene, false, true);   // сегмент слева от двери
+box(1.0,4.2,0.25,  wallMat,  7.5,2.1,-6.125, scene, false, true);   // сегмент справа от двери
+box(1.8,1.6,0.25,  wallMat,  6.1,3.4,-6.125, scene, false, true);   // перемычка над дверью
+box(0.25,4.2,12.25,wallMat, -8.125,2.1,-0.125, scene, false, true); // левая стена
+box(0.34,4.2,0.34, M.graphite2, -7.95,2.1,-5.95, scene, true);      // угловая колонна
+box(0.05,4.0,0.05, neonMat('p',2.2), -7.76,2.1,-5.76);              // неон-ребро колонны
+/* пилястры и горизонтальные молдинги — архитектурные детали стен */
+for(const px of [-6.9,-3.9,3.9]) box(0.1,4.2,0.06, M.graphite2, px,2.1,-5.97);
+for(const pz of [-4.9,-0.9,1.9,4.6]) box(0.06,4.2,0.1, M.graphite2, -7.97,2.1,pz);
+box(13.2,0.07,0.05, M.dark, -1.4,3.05,-5.985); box(12.25,0.07,0.05, M.dark, -7.985,3.05,-0.125).rotation.y=Math.PI/2;
+/* неоновые плинтусы (циан) и верхние молдинги (пурпур) */
+box(13.2,0.045,0.03, neonMat('p',2.6), -1.4,0.06,-5.985);
+box(1.0,0.045,0.03,  neonMat('p',2.6),  7.5,0.06,-5.985);
+box(0.03,0.045,12.25,neonMat('p',2.6), -7.985,0.06,-0.125);
+box(13.2,0.05,0.03,  neonMat('s',2.2), -1.4,4.13,-5.985);
+box(0.03,0.05,12.25, neonMat('s',2.2), -7.985,4.13,-0.125);
+/* тёмная врезная панель за монитором с неон-рамкой */
+box(6.2,2.6,0.04, M.dark, 0,2.05,-5.98);
+box(6.2,0.03,0.05, neonMat('s',1.8), 0,3.36,-5.975);
+box(6.2,0.03,0.05, neonMat('s',1.8), 0,0.76,-5.975);
+
+/* ================================================================
+   ДВЕРЬ (интерактив): раздвижной шлюз на задней стене справа.
+   Проём x∈[5.2;7.0], панели разъезжаются в стороны по рельсу.
+   За дверью — светящийся коридор.
+   ================================================================ */
+const doorGroup = new THREE.Group(); scene.add(doorGroup);
+box(0.14,2.74,0.3, M.graphite2, 5.13,1.37,-6.0, doorGroup, true);  // левый косяк
+box(0.14,2.74,0.3, M.graphite2, 7.07,1.37,-6.0, doorGroup, true);  // правый косяк
+box(2.1,0.14,0.3,  M.graphite2, 6.1,2.67,-6.0, doorGroup, true);   // притолока
+box(3.1,0.09,0.12, M.metal, 6.1,2.82,-5.9, doorGroup);             // рельс
+box(3.1,0.02,0.13, neonMat('p',2.0), 6.1,2.87,-5.9, doorGroup);
+const doorEdgeMat = neonMat('p',2.4);
+const doorL = box(0.92,2.6,0.07, M.graphite, 5.66,1.3,-5.93, doorGroup, true);
+const doorR = box(0.92,2.6,0.07, M.graphite, 6.54,1.3,-5.93, doorGroup, true);
+box(0.03,2.5,0.075, doorEdgeMat, 0.44,0,0, doorL);   // светящаяся кромка левой панели
+box(0.03,2.5,0.075, doorEdgeMat, -0.44,0,0, doorR);  // кромка правой
+box(0.5,0.06,0.075, M.metal, 0,0.35,0, doorL); box(0.5,0.06,0.075, M.metal, 0,0.35,0, doorR);
+const corridorArt = canvasTex(256,384,(g,w,h)=>{
+  const gr=g.createLinearGradient(0,0,0,h);
+  gr.addColorStop(0,'#03131c'); gr.addColorStop(.5,'#0a4a5e'); gr.addColorStop(1,'#031018');
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  const core=g.createRadialGradient(w/2,h*0.55,10,w/2,h*0.55,190);
+  core.addColorStop(0,'rgba(160,255,255,.95)'); core.addColorStop(1,'rgba(0,80,110,0)');
+  g.fillStyle=core; g.fillRect(0,0,w,h);
+  g.strokeStyle='rgba(140,240,255,.4)'; g.lineWidth=2;
+  for(let i=1;i<7;i++){ const y=h*0.55+i*i*4; g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke(); }
+});
+const corridorMat = new THREE.MeshBasicMaterial({ map:corridorArt.tex });
+const corridor = new THREE.Mesh(new THREE.PlaneGeometry(1.8,2.6), corridorMat);
+corridor.position.set(6.1,1.3,-6.22); scene.add(corridor);
+const corridorLight = new THREE.PointLight(PAL.cyan, 0, 8, 1.7);
+corridorLight.position.set(6.1,1.6,-5.6); scene.add(corridorLight);
+/* объёмный луч из открытой двери */
+const doorShaft = new THREE.Mesh(
+  new THREE.ConeGeometry(1.15,3.2,32,1,true),
+  new THREE.MeshBasicMaterial({ color:PAL.cyan, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide })
+);
+doorShaft.rotation.x = -Math.PI/2; doorShaft.position.set(6.1,1.35,-4.5); scene.add(doorShaft);
+const doorState = { p:0, target:0 };
+const doorLabel = canvasTex(512,96,(g,w,h)=>{
+  g.fillStyle='#0a0d16'; g.fillRect(0,0,w,h);
+  g.font=F(40); g.fillStyle='#00e5ff'; g.textAlign='center';
+  g.shadowColor='#00e5ff'; g.shadowBlur=16; g.fillText('ШЛЮЗ · AIRLOCK 07', w/2, 62);
+});
+labelPlane(1.5,0.28, doorLabel.tex, 6.1,2.98,-5.96);
+
+/* ================================================================
+   ГИГАНТСКИЙ ИЗОГНУТЫЙ МОНИТОР 5 М (интерактив) на задней стене.
+   Дуга цилиндра r=8, ширина ≈4.9 м, центр на высоте 2.05 м.
+   Под ним — геймерский стол 5.6 м с клавиатурой на 128 клавиш.
+   ================================================================ */
+const MON_W=1536, MON_H=512;
+const monCanvas = document.createElement('canvas'); monCanvas.width=MON_W; monCanvas.height=MON_H;
+const monCtx = monCanvas.getContext('2d');
+const monTex = new THREE.CanvasTexture(monCanvas);
+monTex.colorSpace = THREE.SRGBColorSpace;
+monTex.wrapS = THREE.RepeatWrapping; monTex.repeat.x = -1; // компенсация зеркала на внутренней стороне дуги
+monTex.anisotropy = 8;
+const ARC = 0.625, R = 8;
+const monGeo = new THREE.CylinderGeometry(R,R,1.55,96,1,true, Math.PI-ARC/2, ARC);
+const monMat = new THREE.MeshBasicMaterial({ map:monTex, side:THREE.BackSide });
+const monScreen = new THREE.Mesh(monGeo, monMat);
+monScreen.position.set(0,2.05,2.15); scene.add(monScreen);
+const monFrame = new THREE.Mesh(new THREE.CylinderGeometry(R+0.06,R+0.06,1.72,96,1,true,Math.PI-ARC/2-0.012,ARC+0.024),
+  new THREE.MeshStandardMaterial({ color:PAL.graphite, roughness:.5, metalness:.5, side:THREE.BackSide }));
+monFrame.position.copy(monScreen.position); scene.add(monFrame);
+for(const dy of [0.875,-0.875]){
+  const strip=new THREE.Mesh(new THREE.CylinderGeometry(R+0.02,R+0.02,0.03,96,1,true,Math.PI-ARC/2-0.008,ARC+0.016), neonMat('p',2.2));
+  strip.material.side=THREE.BackSide; strip.position.set(0,2.05+dy,2.15); scene.add(strip);
+}
+box(0.12,0.5,0.34, M.metal, -1.6,2.05,-5.84); box(0.12,0.5,0.34, M.metal, 1.6,2.05,-5.84); // кронштейны к стене
+const monLabel = canvasTex(512,64,(g,w,h)=>{
+  g.font=F(30); g.fillStyle='#8b94ad'; g.textAlign='center'; g.fillText('NEBULA 5000 · 5 М · 240 ГЦ', w/2, 42);
+});
+labelPlane(1.3,0.16, monLabel.tex, 0,1.16,-5.7);
+
+/* Неоновая вывеска с названием комнаты над монитором */
+const signArt = canvasTex(1024,160,(g,w,h)=>{
+  g.clearRect(0,0,w,h);
+  const gr=g.createLinearGradient(60,0,w-60,0);
+  gr.addColorStop(0,S.neonHex); gr.addColorStop(.5,'#ffffff'); gr.addColorStop(1,S.neon2Hex);
+  g.font=F(84); g.textAlign='center'; g.shadowColor=S.neonHex; g.shadowBlur=30;
+  g.fillStyle=gr; g.fillText('ЧИСТО ДЛЯ МЕНЯ', w/2, 92);
+  g.shadowBlur=14; g.fillStyle=S.neon2Hex; g.fillRect(w/2-260,116,520,5);
+  g.font=FB(20,600); g.shadowBlur=0; g.fillStyle='#9aa4c0'; g.fillText('S C I - F I   P E R S O N A L   R O O M', w/2, 148);
+});
+const signMat = new THREE.MeshBasicMaterial({ map:signArt.tex, transparent:true });
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6,0.56), signMat);
+sign.position.set(0,3.62,-5.955); scene.add(sign);
+
+/* ================================================================
+   ГЕЙМЕРСКИЙ СТОЛ под монитором: стоит на полу у задней стены.
+   Столешница на высоте 0.8 м, тумбы-ноги, неон под столешницей.
+   ================================================================ */
+const desk = new THREE.Group(); desk.position.set(0,0,-4.95); scene.add(desk);
+box(5.6,0.06,1.05, std(0x1b2130,.4,.5), 0,0.77,0, desk, true, true);       // столешница
+box(0.08,0.74,0.95, M.graphite2, -2.7,0.37,0, desk, true);                 // левая тумба-нога
+box(0.08,0.74,0.95, M.graphite2,  2.7,0.37,0, desk, true);                 // правая тумба-нога
+box(5.4,0.05,0.06, M.metal, 0,0.2,-0.42, desk);                            // царга
+box(5.5,0.025,0.025, neonMat('p',2.6), 0,0.72,0.53, desk);                 // неон под кромкой
+/* КЛАВИАТУРА НА 128 КЛАВИШ: 16 колонок × 8 рядов = ровно 128, InstancedMesh */
+const kb = new THREE.Group(); kb.position.set(-0.18,0.80,-4.60); scene.add(kb);
+box(0.74,0.025,0.40, M.black, 0,0.012,0, kb, true);
+box(0.76,0.012,0.42, neonMat('p',1.8), 0,0.004,0, kb);
+const keyGeo = new THREE.BoxGeometry(0.036,0.016,0.036);
+const keyMat = new THREE.MeshBasicMaterial({ color:0xffffff });
+const keys = new THREE.InstancedMesh(keyGeo, keyMat, 128);
+{
+  const m4=new THREE.Matrix4(); let i=0;
+  for(let r=0;r<8;r++) for(let c=0;c<16;c++){
+    m4.setPosition((c-7.5)*0.043, 0.033, (r-3.5)*0.045);
+    keys.setMatrixAt(i,m4); keys.setColorAt(i,new THREE.Color(0x20242e)); i++;
+  }
+  kb.add(keys);
+}
+/* БЕСПРОВОДНАЯ МЫШЬ с RGB-подсветкой (провода нет — она wireless) на коврике */
+const mouseGrp = new THREE.Group(); mouseGrp.position.set(0.78,0.80,-4.58); scene.add(mouseGrp);
+box(0.55,0.006,0.45, std(0x0c0f18,.9,0), 0,0.003,0, mouseGrp);
+const padEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.55,0.006,0.45)),
+  new THREE.LineBasicMaterial({ color:PAL.cyan }));
+padEdge.position.y=0.003; mouseGrp.add(padEdge); neonRegistry.push({m:padEdge.material, role:'p', basic:true, line:true});
+const mouseBody = sph(1, std(0x1a1f2e,.35,.3), 0,0.032,0, mouseGrp, true);
+mouseBody.scale.set(0.055,0.032,0.095);
+const mouseRingMat = new THREE.MeshBasicMaterial({ color:PAL.cyan });
+const mouseRing = new THREE.Mesh(new THREE.TorusGeometry(0.062,0.006,10,40), mouseRingMat);
+mouseRing.rotation.x=Math.PI/2; mouseRing.position.y=0.012; mouseRing.scale.z=1.5; mouseGrp.add(mouseRing);
+box(0.012,0.01,0.024, neonMat('p',2), 0,0.055,-0.03, mouseGrp); // колёсико
+/* Колонки по краям стола */
+for(const sx of [-2.5,2.5]){
+  const sp = box(0.17,0.27,0.15, M.black, sx,0.935,-5.02, scene, true);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(0.05,0.008,8,28), neonMat('s',2));
+  ring.position.set(sx,0.93,-4.943); scene.add(ring);
+}
+/* Наушники на стойке слева на столе */
+{
+  const hp=new THREE.Group(); hp.position.set(-1.95,0.80,-4.98); scene.add(hp);
+  cyl(0.07,0.02,M.metal,0,0.01,0,hp); cyl(0.012,0.3,M.metal,0,0.16,0,hp);
+  box(0.1,0.02,0.05,M.metal,0,0.31,0,hp);
+  const band=new THREE.Mesh(new THREE.TorusGeometry(0.085,0.014,10,30,Math.PI), M.black);
+  band.position.set(0,0.24,0); hp.add(band);
+  cyl(0.035,0.03,M.graphite2,-0.085,0.2,0,hp).rotation.z=Math.PI/2;
+  cyl(0.035,0.03,M.graphite2, 0.085,0.2,0,hp).rotation.z=Math.PI/2;
+}
+/* Кружка программиста — святое */
+{
+  const mug=new THREE.Group(); mug.position.set(1.42,0.80,-4.52); scene.add(mug);
+  cyl(0.045,0.1,M.white,0,0.05,0,mug,true);
+  cyl(0.046,0.02,neonMat('p',1.5),0,0.075,0,mug);
+  const h=new THREE.Mesh(new THREE.TorusGeometry(0.03,0.008,8,20),M.white);
+  h.position.set(0.05,0.05,0); mug.add(h);
+}
+/* Геймерское кресло перед столом (смотрит на монитор, спинка к нам) */
+{
+  const ch=new THREE.Group(); ch.position.set(0.1,0,-3.45); scene.add(ch);
+  for(let i=0;i<5;i++){ const a=i/5*Math.PI*2;
+    const leg=box(0.3,0.03,0.05,M.metal,Math.cos(a)*0.16,0.03,Math.sin(a)*0.16,ch,true);
+    leg.rotation.y=-a; sph(0.03,M.black,Math.cos(a)*0.3,0.03,Math.sin(a)*0.3,ch); }
+  cyl(0.03,0.36,M.metal,0,0.22,0,ch);
+  box(0.52,0.09,0.5,M.fabric,0,0.45,0,ch,true);
+  const back=box(0.5,0.74,0.09,M.fabric,0,0.85,0.26,ch,true); back.rotation.x=0.1;
+  box(0.44,0.05,0.02,neonMat('p',2),0,1.16,0.225,ch);
+  box(0.05,0.5,0.02,neonMat('s',1.6),-0.2,0.85,0.215,ch);
+  box(0.05,0.5,0.02,neonMat('s',1.6),0.2,0.85,0.215,ch);
+  box(0.3,0.12,0.07,M.fabric,0,1.26,0.28,ch,true);
+  for(const ax of [-0.29,0.29]) box(0.06,0.05,0.3,M.graphite2,ax,0.62,0.02,ch);
+}
+
+/* ================================================================
+   СИСТЕМНЫЙ БЛОК (интерактив): на полу справа от стола.
+   Стеклянная боковина: RTX 5090, 4 планки RAM (128 ГБ), SSD 5 ТБ.
+   ================================================================ */
+const tower = new THREE.Group(); tower.position.set(3.55,0,-5.32); scene.add(tower);
+box(0.55,0.95,0.62, M.black, 0,0.495,0, tower, true);                       // корпус
+box(0.006,0.62,0.5, M.glass, 0.278,0.55,0, tower);                          // стекло сбоку (+x)
+box(0.01,0.52,0.42, std(0x101623,.6,.3), -0.2,0.55,0, tower);               // материнка
+const gpuMat = std(0x1a2030,.4,.6);
+const gpu = box(0.16,0.07,0.3, gpuMat, -0.08,0.47,0.02, tower);             // видеокарта
+const gpuLabel = canvasTex(512,128,(g,w,h)=>{
+  g.clearRect(0,0,w,h); g.font=F(44); g.fillStyle='#00e5ff';
+  g.shadowColor='#00e5ff'; g.shadowBlur=14; g.fillText('GEFORCE RTX 5090',10,52);
+  g.font=FB(26); g.shadowBlur=0; g.fillStyle='#9aa4c0'; g.fillText('32 ГБ GDDR7 · DLSS 4',12,96);
+});
+labelPlane(0.28,0.07, gpuLabel.tex, 0.005,0.47,0.02, tower, Math.PI/2);
+const ramMats=[];
+for(let i=0;i<4;i++){ // 4 планки × 32 ГБ = 128 ГБ оперативы
+  box(0.012,0.11,0.02, M.graphite2, -0.17,0.66,-0.12+i*0.045, tower);
+  const rm=neonMat('s',2.2); ramMats.push(rm);
+  box(0.013,0.015,0.021, rm, -0.17,0.72,-0.12+i*0.045, tower);
+}
+const ssdLabel = canvasTex(256,96,(g,w,h)=>{
+  g.clearRect(0,0,w,h); g.font=F(34); g.fillStyle='#a855f7';
+  g.shadowColor='#a855f7'; g.shadowBlur=10; g.fillText('NVMe SSD',8,38);
+  g.font=F(30); g.fillStyle='#fff'; g.fillText('5 TB · GEN5',8,80);
+});
+box(0.02,0.08,0.13, M.graphite2, -0.18,0.32,0.12, tower);
+labelPlane(0.12,0.045, ssdLabel.tex, -0.165,0.32,0.12, tower, Math.PI/2);
+box(0.5,0.14,0.58, M.dark, 0,0.09,0, tower);                                // кожух БП
+const towerLEDMat = neonMat('p',2.4);
+box(0.02,0.8,0.02, towerLEDMat, 0.26,0.5,0.3, tower);                       // LED-полоса спереди
+const fans=[];
+for(let i=0;i<3;i++){ // три фронтальных вентилятора, крутятся при включении ПК
+  const fg=new THREE.Group(); fg.position.set(0,0.24+i*0.26,0.315); tower.add(fg);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(0.1,0.012,8,32), neonMat('p',1.8));
+  fg.add(ring);
+  const blades=new THREE.Group(); fg.add(blades);
+  for(let b=0;b<5;b++){ const bl=box(0.085,0.028,0.008,M.graphite2,0.05,0,0,blades); bl.rotation.z=b/5*Math.PI*2; bl.position.set(Math.cos(b/5*Math.PI*2)*0.05,Math.sin(b/5*Math.PI*2)*0.05,0); }
+  fans.push(blades);
+}
+const oledArt = canvasTex(256,64,(g,w,h)=>{
+  g.fillStyle='#05070c'; g.fillRect(0,0,w,h); g.font=FB(22,800); g.fillStyle='#00e5ff';
+  g.fillText('RTX 5090 · 128GB · 5TB',8,40);
+});
+labelPlane(0.3,0.075, oledArt.tex, 0,0.9,0.312, tower);
+const towerGlow = new THREE.PointLight(PAL.cyan, 0, 1.6, 1.8);
+towerGlow.position.set(3.45,0.55,-5.3); scene.add(towerGlow);
+/* Кабели от системника к столу — декоративные трубки */
+{
+  const curve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(3.35,0.9,-5.5), new THREE.Vector3(3.0,1.05,-5.55),
+    new THREE.Vector3(2.6,0.9,-5.4), new THREE.Vector3(2.4,0.76,-5.2)]);
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve,24,0.014,8), M.black));
+  const curve2=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(3.4,0.85,-5.45), new THREE.Vector3(3.05,0.98,-5.5),
+    new THREE.Vector3(2.65,0.85,-5.35), new THREE.Vector3(2.45,0.74,-5.15)]);
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve2,24,0.005,8), neonMat('p',1.6)));
+}
+
+/* ================================================================
+   КРОВАТЬ у левой стены в передней зоне: изголовье к задней части,
+   неоновая подсветка снизу — «парящая» sci-fi кровать.
+   ================================================================ */
+{
+  const bed=new THREE.Group(); bed.position.set(-6.9,0,2.3); scene.add(bed);
+  for(const [lx,lz] of [[-0.65,-1.05],[0.65,-1.05],[-0.65,1.05],[0.65,1.05]])
+    box(0.08,0.14,0.08,M.metal,lx,0.07,lz,bed);
+  box(1.5,0.22,2.3, M.graphite, 0,0.25,0, bed, true, true);                 // основание
+  box(1.44,0.03,2.24, neonMat('p',2.2), 0,0.135,0, bed);                    // неон под кроватью
+  box(1.42,0.2,2.2, M.duvet, 0,0.46,0, bed, true);                          // матрас
+  box(1.44,0.1,1.3, std(0x2a3148,.95,0), 0,0.55,0.4, bed);                  // графитовое одеяло
+  box(1.44,0.02,0.06, neonMat('s',1.6), 0,0.605,-0.22, bed);                // кант одеяла
+  const p1=box(0.6,0.12,0.4, M.white, -0.34,0.6,-0.85, bed, true); p1.rotation.y=0.06;
+  const p2=box(0.6,0.12,0.4, M.white, 0.34,0.6,-0.85, bed, true); p2.rotation.y=-0.05;
+  box(1.5,1.0,0.08, M.graphite2, 0,0.75,-1.19, bed, true);                  // изголовье
+  box(1.4,0.04,0.03, neonMat('s',2), 0,1.2,-1.14, bed);
+}
+
+/* ================================================================
+   ТВ 50″ (интерактив) на левой стене + тумба под ним.
+   Диагональ 50″ → экран ≈1.11×0.62 м, центр на высоте 1.85 м.
+   ================================================================ */
+const TV_W=1024, TV_H=576;
+const tvCanvas=document.createElement('canvas'); tvCanvas.width=TV_W; tvCanvas.height=TV_H;
+const tvCtx=tvCanvas.getContext('2d');
+const tvTex=new THREE.CanvasTexture(tvCanvas); tvTex.colorSpace=THREE.SRGBColorSpace; tvTex.anisotropy=8;
+const tvMat=new THREE.MeshBasicMaterial({ map:tvTex });
+const tvScreen=new THREE.Mesh(new THREE.PlaneGeometry(1.11,0.62), tvMat);
+tvScreen.rotation.y=Math.PI/2; tvScreen.position.set(-7.955,1.85,-2.5); scene.add(tvScreen);
+const tvFrame=box(0.05,0.7,1.19, M.black, -7.985,1.85,-2.5, scene, true);
+box(0.02,0.02,1.15, neonMat('s',2), -7.95,1.49,-2.5);
+const tvLabel=canvasTex(256,48,(g,w,h)=>{ g.font=FB(24,800); g.fillStyle='#8b94ad'; g.textAlign='center'; g.fillText('NEON TV · 50″',w/2,32); });
+labelPlane(0.5,0.09, tvLabel.tex, -7.95,1.42,-2.5, scene, Math.PI/2);
+const tvGlow=new THREE.PointLight(PAL.purple, 0, 6, 1.8);
+tvGlow.position.set(-7.2,1.85,-2.5); scene.add(tvGlow);
+/* Тумба под ТВ стоит на полу вдоль левой стены */
+const consoleGrp=new THREE.Group(); consoleGrp.position.set(-7.6,0,-2.5); scene.add(consoleGrp);
+box(0.48,0.5,2.0, M.graphite, 0,0.25,0, consoleGrp, true, true);
+box(0.49,0.02,2.02, M.metal, 0,0.51,0, consoleGrp);
+box(0.02,0.03,1.9, neonMat('s',2.2), 0.245,0.12,0, consoleGrp);
+for(const dz of [-0.5,0.5]) box(0.02,0.14,0.4, M.dark, 0.245,0.3,dz, consoleGrp);
+
+/* ================================================================
+   PS5 PRO (интерактив) вертикально на тумбе под ТВ.
+   Белые панели, чёрное ядро, синяя LED-полоса, дисковод.
+   ================================================================ */
+const psGrp=new THREE.Group(); psGrp.position.set(-7.58,0.52,-2.02); scene.add(psGrp);
+cyl(0.1,0.015,M.black,0,0.008,0,psGrp);                                     // подставка
+const psCore=box(0.07,0.36,0.24, M.black, 0,0.2,0, psGrp, true);
+const plateL=box(0.014,0.38,0.26, M.psWhite, -0.048,0.2,0, psGrp, true); plateL.rotation.z=0.05;
+const plateR=box(0.014,0.38,0.26, M.psWhite, 0.048,0.2,0, psGrp, true); plateR.rotation.z=-0.05;
+const psLEDMat=new THREE.MeshStandardMaterial({ color:0x0a0d16, emissive:new THREE.Color(PAL.blue), emissiveIntensity:0.15, roughness:.4 });
+box(0.075,0.34,0.012, psLEDMat, 0,0.2,0.125, psGrp);                        // LED-полоса
+box(0.09,0.05,0.16, M.graphite2, 0,0.07,0.05, psGrp);                       // съёмный дисковод Pro
+const psLabel=canvasTex(128,64,(g,w,h)=>{ g.clearRect(0,0,w,h); g.font=F(22); g.fillStyle='#333a4d'; g.fillText('PS5',8,26); g.font=F(18); g.fillStyle='#5a6480'; g.fillText('PRO',8,50); });
+labelPlane(0.09,0.045, psLabel.tex, 0.058,0.3,0, psGrp, Math.PI/2);
+/* Геймпад DualSense лежит рядом на тумбе */
+{
+  const gp=new THREE.Group(); gp.position.set(-7.56,0.52,-2.92); gp.rotation.y=0.5; scene.add(gp);
+  box(0.14,0.03,0.07,M.psWhite,0,0.02,0,gp,true);
+  sph(0.035,M.psWhite,-0.07,0.02,0.02,gp).scale.set(1,0.8,1.3);
+  sph(0.035,M.psWhite,0.07,0.02,0.02,gp).scale.set(1,0.8,1.3);
+  box(0.05,0.005,0.03,M.dark,0,0.037,-0.01,gp);
+  box(0.1,0.004,0.006,neonMat('p',2),0,0.036,0.028,gp);
+}
+
+/* ================================================================
+   СТОЙКА С ДИСКАМИ PS5 у левой стены рядом с тумбой (на полу).
+   Две полки с синими боксами игр.
+   ================================================================ */
+{
+  const rack=new THREE.Group(); rack.position.set(-7.62,0,-4.55); scene.add(rack);
+  box(0.36,1.85,0.05, M.graphite2, 0,0.925,-0.625, rack, true);
+  box(0.36,1.85,0.05, M.graphite2, 0,0.925,0.625, rack, true);
+  box(0.36,0.05,1.25, M.graphite2, 0,1.85,0, rack, true);
+  const discSpine=['#1b4fd8','#2f6bff','#1b4fd8','#3d2fd0','#1b4fd8','#2f6bff'];
+  for(const sy of [0.55,1.15]){
+    box(0.34,0.04,1.2, M.graphite, 0,sy,0, rack, true);
+    box(0.02,0.02,1.2, neonMat('p',1.8), 0.17,sy+0.02,0, rack);
+    for(let i=0;i<6;i++){ // боксы дисков PS5: синие корешки с белой полосой
+      const c=box(0.135,0.17,0.015, std(new THREE.Color(discSpine[i]),.5,.1), 0,sy+0.105,-0.5+i*0.09, rack);
+      c.rotation.x=rnd(-0.05,0.05);
+      box(0.136,0.03,0.016, M.white, 0,sy+0.175,-0.5+i*0.09, rack);
+    }
+  }
+  const rackLabel=canvasTex(512,80,(g,w,h)=>{ g.clearRect(0,0,w,h); g.font=F(34); g.fillStyle='#00e5ff'; g.shadowColor='#00e5ff'; g.shadowBlur=10; g.textAlign='center'; g.fillText('PS5 PRO · БИБЛИОТЕКА',w/2,52); });
+  labelPlane(0.9,0.14, rackLabel.tex, -7.43,1.98,-4.55, scene, Math.PI/2);
+  // один бокс GTA VI лежит на тумбе — готов к запуску
+  box(0.135,0.015,0.17, std(0x1b4fd8,.5,.1), -7.58,0.53,-1.6, scene);
+}
+
+/* ================================================================
+   КНИЖНЫЕ ПОЛКИ у задней стены слева: книги, трофей, растение.
+   ================================================================ */
+const bookPalette=[PAL.cyan,PAL.purple,PAL.magenta,PAL.white,0x3a4258,PAL.amber,PAL.blue];
+const bookMats=bookPalette.map(c=>std(c,.65,.05));
+function addBooks(parent,x0,y,z,count,alongX=true){
+  let off=0;
+  for(let i=0;i<count;i++){
+    const w=rnd(0.035,0.06), h=rnd(0.26,0.36);
+    const b=box(alongX?w:0.24, h, alongX?0.24:w, bookMats[(Math.random()*bookMats.length)|0],
+      alongX?x0+off+w/2:x0, y+h/2, alongX?z:z+off+w/2, parent);
+    if(Math.random()<0.15) b.rotation.z=rnd(-0.08,0.08);
+    off+=w+0.008;
+  }
+}
+{
+  const shelf=new THREE.Group(); shelf.position.set(-5.7,0,-5.7); scene.add(shelf);
+  box(1.9,2.7,0.05, M.graphite, 0,1.35,-0.19, shelf, true);
+  box(0.05,2.7,0.42, M.graphite2, -0.95,1.35,0, shelf, true);
+  box(0.05,2.7,0.42, M.graphite2, 0.95,1.35,0, shelf, true);
+  box(1.9,0.05,0.42, M.graphite2, 0,2.7,0, shelf, true);
+  for(const sy of [0.05,0.7,1.35,2.0]){
+    box(1.85,0.04,0.4, M.graphite2, 0,sy,0, shelf, true);
+    addBooks(shelf,-0.85,sy+0.02,0,14);
+  }
+  box(1.8,0.02,0.02, neonMat('s',1.8), 0,2.68,0.2, shelf);
+  // трофей — светящийся икосаэдр на верхней полке
+  const trophy=new THREE.Mesh(new THREE.IcosahedronGeometry(0.09,0), neonMat('p',1.6));
+  trophy.position.set(0.6,2.2,0); shelf.add(trophy);
+  cyl(0.05,0.04,M.metal,0.6,2.05,0,shelf);
+  // мини-растение на полке
+  cyl(0.05,0.08,M.graphite2,-0.6,2.06,0,shelf);
+  for(let i=0;i<4;i++){ const leaf=cyl(0.008,0.14,std(0x1fbf8f,.6,0,{emissive:new THREE.Color(0x0a4a3a),emissiveIntensity:.6}),-0.6,2.16,0,shelf); leaf.rotation.z=rnd(-0.5,0.5); leaf.rotation.x=rnd(-0.4,0.4); }
+}
+
+/* ================================================================
+   КНИЖНЫЙ СТОЛ (рабочий уголок) справа в передней зоне + ЛАМПА
+   (интерактивная лампа — клик включает/выключает свет, Raycaster).
+   ================================================================ */
+const bookDesk=new THREE.Group(); bookDesk.position.set(6.15,0,2.1); bookDesk.rotation.y=-0.42; scene.add(bookDesk);
+box(1.7,0.05,0.85, std(0x232a3a,.5,.3), 0,0.735,0, bookDesk, true, true);
+for(const [lx,lz] of [[-0.78,-0.35],[0.78,-0.35],[-0.78,0.35],[0.78,0.35]])
+  box(0.05,0.71,0.05,M.metal,lx,0.355,lz,bookDesk,true);
+box(1.6,0.02,0.02, neonMat('s',1.8), 0,0.7,0.43, bookDesk);
+/* раскрытая книга на столе */
+{
+  const bk=new THREE.Group(); bk.position.set(0.05,0.765,0.05); bookDesk.add(bk);
+  box(0.46,0.012,0.32, std(0x33261a,.8,0), 0,0,0, bk);
+  const pL=box(0.21,0.012,0.3, M.white, -0.11,0.014,0, bk); pL.rotation.z=0.1;
+  const pR=box(0.21,0.012,0.3, M.white, 0.11,0.014,0, bk); pR.rotation.z=-0.1;
+}
+addBooks(bookDesk,0.5,0.76,-0.25,4,false); // стопка книг справа
+/* голо-глобус — декоративная деталь книжного стола */
+const holoMat=neonMat('s',1.8);
+cyl(0.045,0.03,M.metal,0.62,0.775,0.25,bookDesk);
+const holo=sph(0.06,holoMat,0.62,0.87,0.25,bookDesk);
+/* ЛАМПА на левом краю книжного стола */
+const lampGrp=new THREE.Group(); lampGrp.position.set(-0.6,0.76,-0.18); bookDesk.add(lampGrp);
+cyl(0.09,0.025,M.metal,0,0.012,0,lampGrp,true);
+const arm1=cyl(0.014,0.34,M.metal,0.05,0.18,0,lampGrp); arm1.rotation.z=-0.35;
+sph(0.025,M.graphite2,0.11,0.34,0,lampGrp);
+const arm2=cyl(0.012,0.3,M.metal,0.22,0.42,0,lampGrp); arm2.rotation.z=-1.15;
+const lampHead=cyl(0.055,0.12,M.graphite2,0.34,0.46,0,lampGrp,true,0.028);
+lampHead.rotation.z=0.9;
+const bulbMat=new THREE.MeshStandardMaterial({ color:0x111111, emissive:new THREE.Color(PAL.warm), emissiveIntensity:2.5, roughness:.4 });
+const bulb=sph(0.032,bulbMat,0.37,0.42,0,lampGrp);
+const lampSpot=new THREE.SpotLight(PAL.warm, 30, 6, 0.75, 0.7, 1.4);
+lampSpot.position.set(0.37,0.44,0); lampSpot.castShadow=true;
+lampSpot.shadow.mapSize.set(512,512); lampSpot.shadow.bias=-0.0004; lampSpot.shadow.normalBias=0.02;
+lampGrp.add(lampSpot);
+const lampTarget=new THREE.Object3D(); lampTarget.position.set(0.05,0.77,0.05); bookDesk.add(lampTarget);
+lampSpot.target=lampTarget;
+const lampCone=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.42,24,1,true),
+  new THREE.MeshBasicMaterial({ color:PAL.warm, transparent:true, opacity:0.12, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide }));
+lampCone.position.set(0.28,0.22,0); lampCone.rotation.z=0.55; lampGrp.add(lampCone);
+/* табурет у книжного стола */
+{
+  const st=new THREE.Group(); st.position.set(5.15,0,3.05); scene.add(st);
+  cyl(0.19,0.05,M.fabric,0,0.46,0,st,true);
+  for(let i=0;i<4;i++){ const a=i/4*Math.PI*2+0.4;
+    const leg=cyl(0.018,0.44,M.metal,Math.cos(a)*0.13,0.22,Math.sin(a)*0.13,st); leg.rotation.z=Math.cos(a)*0.12; leg.rotation.x=-Math.sin(a)*0.12; }
+}
+
+/* ================================================================
+   БОЛЬШИЕ ЛЮСТРЫ: два sci-fi кольца под потолком (потолка нет —
+   макет открытый, штанги уходят к верхней кромке стен на 4.2 м).
+   Каждая — кликабельна и имеет объёмный конус света + SpotLight.
+   ================================================================ */
+const chandeliers=[];
+function makeChandelier(x,z,idx){
+  const g=new THREE.Group(); g.position.set(x,0,z); scene.add(g);
+  cyl(0.09,0.02,M.metal,0,4.19,0,g); // потолочная чашка
+  for(let i=0;i<3;i++){ const a=i/3*Math.PI*2;
+    cyl(0.012,0.85,M.metal,Math.cos(a)*0.45,3.77,Math.sin(a)*0.45,g); }
+  const ringMat1=new THREE.MeshStandardMaterial({ color:0x0a0d16, emissive:new THREE.Color(0xbff6ff), emissiveIntensity:2.2, roughness:.4 });
+  const ringMat2=new THREE.MeshStandardMaterial({ color:0x0a0d16, emissive:new THREE.Color(S.neon2Hex), emissiveIntensity:1.8, roughness:.4 });
+  neonRegistry.push({m:ringMat2, role:'s'});
+  const r1=new THREE.Mesh(new THREE.TorusGeometry(0.95,0.045,14,64), ringMat1);
+  r1.rotation.x=Math.PI/2; r1.position.y=3.3; g.add(r1);
+  const r2=new THREE.Mesh(new THREE.TorusGeometry(0.58,0.035,14,48), ringMat2);
+  r2.rotation.x=Math.PI/2; r2.position.y=3.16; g.add(r2);
+  const bulbs=new THREE.Group(); g.add(bulbs);
+  const bulbM=new THREE.MeshStandardMaterial({ color:0x111111, emissive:new THREE.Color(0xffffff), emissiveIntensity:3, roughness:.3 });
+  for(let i=0;i<8;i++){ const a=i/8*Math.PI*2;
+    sph(0.05,bulbM,Math.cos(a)*0.95,3.24,Math.sin(a)*0.95,bulbs); }
+  sph(0.11,bulbM,0,3.2,0,g);
+  const spot=new THREE.SpotLight(0xcfeaff, 140, 20, 1.0, 0.55, 1.6);
+  spot.position.set(0,3.25,0); spot.castShadow=true;
+  spot.shadow.mapSize.set(1024,1024); spot.shadow.bias=-0.0004; spot.shadow.normalBias=0.03;
+  spot.shadow.camera.near=0.5; spot.shadow.camera.far=12;
+  g.add(spot);
+  const tgt=new THREE.Object3D(); tgt.position.set(0,0,0); g.add(tgt); spot.target=tgt;
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(2.25,3.2,48,1,true),
+    new THREE.MeshBasicMaterial({ color:0x9fd8ff, transparent:true, opacity:0.05, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide }));
+  cone.position.y=1.62; g.add(cone);
+  const ch={group:g, spot, ringMat1, ringMat2, bulbM, cone, bulbs, on:true, idx};
+  chandeliers.push(ch); return ch;
+}
+makeChandelier(-3.2,-1.2,0); // люстра над центральной зоной
+makeChandelier(3.6,1.6,1);   // люстра над зоной книжного стола
+
+/* Базовый заполняющий свет, чтобы тени не были кромешными */
+scene.add(new THREE.HemisphereLight(0x3a4666, 0x0b0d14, 0.5));
+const accentP=new THREE.PointLight(PAL.cyan, 10, 10, 1.8); accentP.position.set(0,3.7,-5.0); scene.add(accentP);
+const accentS=new THREE.PointLight(PAL.purple, 12, 9, 1.8); accentS.position.set(-7.3,3.5,-0.5); scene.add(accentS);
+const monGlow=new THREE.PointLight(PAL.cyan, 0, 5, 1.8); monGlow.position.set(0,2.0,-4.9); scene.add(monGlow);
+
+/* ================================================================
+   ДЕКОР: гексагоны на стене, постеры (рисуются кодом), ковёр,
+   растение, дрон-патруль, пылинки в лучах света.
+   ================================================================ */
+for(const [hx,hy,hr,role] of [[3.55,3.05,0.28,'p'],[4.2,2.6,0.2,'s'],[3.15,2.45,0.16,'p']]){
+  const hex=new THREE.Mesh(new THREE.RingGeometry(hr*0.82,hr,6), neonMat(role,1.8));
+  hex.position.set(hx,hy,-5.96); hex.rotation.z=Math.PI/6; scene.add(hex);
+  const fill=new THREE.Mesh(new THREE.CircleGeometry(hr*0.8,6), M.dark);
+  fill.position.set(hx,hy,-5.965); fill.rotation.z=Math.PI/6; scene.add(fill);
+}
+/* Постер War Thunder на задней стене между полками и монитором */
+const wtPoster=canvasTex(512,704,(g,w,h)=>{
+  const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#10131f'); gr.addColorStop(1,'#1a1030');
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  g.fillStyle='#a855f7'; g.beginPath(); g.arc(w/2,240,130,0,7); g.fill();
+  g.fillStyle='#10131f'; for(let i=0;i<6;i++) g.fillRect(0,240+i*22,w,8+i*2);
+  g.strokeStyle='rgba(0,229,255,.5)'; g.lineWidth=2;
+  for(let i=0;i<9;i++){ g.beginPath(); g.moveTo(w/2+(i-4)*30,430); g.lineTo(w/2+(i-4)*160,h); g.stroke(); }
+  for(let i=0;i<5;i++){ const y=430+i*i*14; g.beginPath(); g.moveTo(0,y); g.lineTo(w,y); g.stroke(); }
+  g.fillStyle='#05070c'; g.fillRect(120,380,270,50); g.fillRect(150,350,150,36); g.fillRect(290,360,130,12);
+  g.fillStyle='#00e5ff'; g.fillRect(120,428,270,4);
+  g.font=F(52); g.fillStyle='#fff'; g.textAlign='center'; g.shadowColor='#00e5ff'; g.shadowBlur=18;
+  g.fillText('WAR THUNDER',w/2,560);
+  g.font=FB(22); g.shadowBlur=0; g.fillStyle='#8b94ad'; g.fillText('АРКАДНЫЕ БОИ · ЭКРАН 5 М',w/2,600);
+});
+/* Постер GTA VI на левой стене над зоной между ТВ и кроватью */
+const gtaPoster=canvasTex(512,704,(g,w,h)=>{
+  const gr=g.createLinearGradient(0,0,w,h); gr.addColorStop(0,'#ff2fd6'); gr.addColorStop(.5,'#a855f7'); gr.addColorStop(1,'#00b8d9');
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  g.fillStyle='rgba(255,255,255,.9)'; g.beginPath(); g.arc(w/2,200,110,0,7); g.fill();
+  g.fillStyle='#a855f7'; for(let i=0;i<5;i++) g.fillRect(0,210+i*20,w,6+i*2);
+  g.fillStyle='#0a0c14';
+  for(let i=0;i<9;i++){ const bw=rnd(40,80), bh=rnd(80,220); g.fillRect(i*58,h-260-bh+120,bw,bh+200); }
+  g.fillStyle='rgba(0,229,255,.8)';
+  for(let i=0;i<80;i++) g.fillRect(rnd(w),h-rnd(60,240),4,6);
+  g.strokeStyle='#0a0c14'; g.lineWidth=14; g.beginPath(); g.moveTo(70,h); g.quadraticCurveTo(90,420,60,330); g.stroke();
+  g.lineWidth=8; for(let i=0;i<6;i++){ const a=-0.5+i*0.5; g.beginPath(); g.moveTo(60,330); g.quadraticCurveTo(60+Math.cos(a)*90,330+Math.sin(a)*40-30,60+Math.cos(a)*150,330+Math.sin(a)*90); g.stroke(); }
+  g.font=F(120); g.fillStyle='#fff'; g.textAlign='center'; g.shadowColor='#ff2fd6'; g.shadowBlur=26;
+  g.fillText('GTA VI',w/2,480);
+  g.font=FB(26,800); g.shadowBlur=0; g.fillStyle='#0a0c14'; g.fillText('VICE CITY · NEO EDITION',w/2,530);
+});
+/* Синтвейв-постер над кроватью */
+const synthPoster=canvasTex(640,480,(g,w,h)=>{
+  g.fillStyle='#0b0d1a'; g.fillRect(0,0,w,h);
+  const sun=g.createLinearGradient(0,60,0,240); sun.addColorStop(0,'#ffb020'); sun.addColorStop(1,'#ff2fd6');
+  g.fillStyle=sun; g.beginPath(); g.arc(w/2,220,120,Math.PI,0); g.fill();
+  g.fillStyle='#0b0d1a'; for(let i=0;i<5;i++) g.fillRect(0,150+i*18,w,5+i*2);
+  g.strokeStyle='#00e5ff'; g.lineWidth=2;
+  for(let i=0;i<11;i++){ g.beginPath(); g.moveTo(w/2+(i-5)*26,240); g.lineTo(w/2+(i-5)*140,h); g.stroke(); }
+  for(let i=0;i<6;i++){ const y=240+i*i*10; g.beginPath(); g.moveTo(0,y); g.lineTo(w,y); g.stroke(); }
+  g.font=F(34); g.fillStyle='#fff'; g.textAlign='center'; g.shadowColor='#a855f7'; g.shadowBlur=14;
+  g.fillText('ЧИСТО ДЛЯ МЕНЯ',w/2,430);
+});
+function poster(art,w,h,x,y,z,ry=0){
+  const frame=box(w+0.08,h+0.08,0.03,M.graphite2,x,y,z-0.012*Math.cos(ry),scene,true);
+  frame.rotation.y=ry;
+  if(ry!==0){ frame.position.x=x-0.012; frame.position.z=z; }
+  const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshStandardMaterial({map:art.tex,roughness:.7}));
+  p.position.set(x,y,z); p.rotation.y=ry; scene.add(p);
+}
+poster(wtPoster,1.1,1.5,-3.72,2.35,-5.955);
+poster(gtaPoster,1.0,1.4,-7.955,2.3,0.55,Math.PI/2);
+poster(synthPoster,1.2,0.9,-7.955,2.62,3.05,Math.PI/2);
+/* Ковёр с неоновыми кольцами в центре комнаты */
+{
+  const rug=new THREE.Mesh(new THREE.CircleGeometry(2.35,48), std(0x0d1018,.95,0));
+  rug.rotation.x=-Math.PI/2; rug.position.set(0.2,0.012,-2.35); rug.receiveShadow=true; scene.add(rug);
+  const r1=new THREE.Mesh(new THREE.RingGeometry(2.18,2.26,64), glowBasic('p',.9));
+  r1.rotation.x=-Math.PI/2; r1.position.set(0.2,0.016,-2.35); scene.add(r1);
+  const r2=new THREE.Mesh(new THREE.RingGeometry(1.55,1.6,64), glowBasic('s',.8));
+  r2.rotation.x=-Math.PI/2; r2.position.set(0.2,0.016,-2.35); scene.add(r2);
+}
+/* Sci-fi растение в переднем левом углу */
+{
+  const pl=new THREE.Group(); pl.position.set(-7.35,0,5.35); scene.add(pl);
+  cyl(0.16,0.3,M.graphite2,0,0.15,0,pl,true,0.12);
+  cyl(0.155,0.02,neonMat('p',1.6),0,0.31,0,pl);
+  for(let i=0;i<6;i++){ const a=i/6*Math.PI*2;
+    const leaf=cyl(0.02,rnd(0.5,0.85),std(0x1fbf8f,.6,0,{emissive:new THREE.Color(0x0a4a3a),emissiveIntensity:.8}),Math.cos(a)*0.06,0.6,Math.sin(a)*0.06,pl,true,0.004);
+    leaf.rotation.z=Math.cos(a)*0.35; leaf.rotation.x=-Math.sin(a)*0.35; }
+}
+/* Дрон-патруль — живая деталь: кружит и покачивается */
+const drone=new THREE.Group(); scene.add(drone);
+sph(0.09,M.graphite2,0,0,0,drone,true);
+const droneRing=new THREE.Mesh(new THREE.TorusGeometry(0.14,0.015,8,32), neonMat('p',2));
+droneRing.rotation.x=Math.PI/2; drone.add(droneRing);
+const droneEye=sph(0.03,glowBasic('p'),0,0,0.09,drone);
+const droneLight=new THREE.PointLight(PAL.cyan,3,3.5,1.8); drone.add(droneLight);
+/* Пылинки в лучах света — объём атмосферы */
+const DUST_N=500;
+const dustGeo=new THREE.BufferGeometry();
+const dustPos=new Float32Array(DUST_N*3), dustVel=new Float32Array(DUST_N);
+for(let i=0;i<DUST_N;i++){
+  dustPos[i*3]=rnd(-7.5,7.5); dustPos[i*3+1]=rnd(0.1,4); dustPos[i*3+2]=rnd(-5.5,5.5);
+  dustVel[i]=rnd(0.02,0.09);
+}
+dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
+const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({ color:0x9fd8ff,size:0.045,transparent:true,opacity:.5,blending:THREE.AdditiveBlending,depthWrite:false }));
+scene.add(dust);
+dustGeo.setDrawRange(0,Math.floor(DUST_N*S.dust));
+
+/* ================================================================
+   ИГРА 1: WAR THUNDER — аркадный танковый бой на мониторе 5 м.
+   WASD — корпус, мышь — башня, ЛКМ/Space — огонь, волны врагов.
+   Canvas одновременно является текстура экрана и игровым полем.
+   ================================================================ */
+function createWarThunder(canvas){
+  const g=canvas.getContext('2d'), W=MON_W, H=MON_H;
+  const inp={mx:W*0.7,my:H/2,down:false};
+  /* статичный фон поля боя рисуется один раз */
+  const bg=document.createElement('canvas'); bg.width=W; bg.height=H;
+  const marks=document.createElement('canvas'); marks.width=W; marks.height=H;
+  const mg=marks.getContext('2d');
+  const rocks=[];
+  {
+    const b=bg.getContext('2d');
+    const gr=b.createLinearGradient(0,0,0,H); gr.addColorStop(0,'#171d16'); gr.addColorStop(1,'#12160f');
+    b.fillStyle=gr; b.fillRect(0,0,W,H);
+    for(let i=0;i<260;i++){ b.fillStyle=`rgba(${40+rnd(40)|0},${55+rnd(40)|0},${35+rnd(30)|0},.14)`;
+      b.beginPath(); b.arc(rnd(W),rnd(H),rnd(6,42),0,7); b.fill(); }
+    b.fillStyle='rgba(70,74,60,.5)'; b.fillRect(0,H*0.44,W,54); // грунтовая дорога
+    b.strokeStyle='rgba(30,32,26,.6)'; b.lineWidth=4;
+    b.beginPath(); b.moveTo(0,H*0.44+14); b.lineTo(W,H*0.44+14); b.stroke();
+    b.beginPath(); b.moveTo(0,H*0.44+40); b.lineTo(W,H*0.44+40); b.stroke();
+    const spots=[[420,120,34],[640,390,40],[860,180,30],[1050,340,42],[1240,110,32],[520,300,26],[930,430,28],[1180,420,26],[760,90,24],[300,420,30]];
+    for(const [x,y,r] of spots){
+      rocks.push({x,y,r});
+      b.fillStyle='#0d0f0b'; b.beginPath(); b.arc(x+4,y+6,r,0,7); b.fill();
+      const rg=b.createRadialGradient(x-r*0.3,y-r*0.3,r*0.2,x,y,r);
+      rg.addColorStop(0,'#4a5244'); rg.addColorStop(1,'#23291e');
+      b.fillStyle=rg; b.beginPath(); b.arc(x,y,r,0,7); b.fill();
+      b.strokeStyle='rgba(0,229,255,.12)'; b.lineWidth=2; b.stroke();
+    }
+    for(let i=0;i<26;i++){ const x=rnd(W),y=rnd(H),r=rnd(8,16); // кусты
+      b.fillStyle='rgba(28,52,34,.85)'; b.beginPath(); b.arc(x,y,r,0,7); b.fill();
+      b.fillStyle='rgba(48,86,52,.6)'; b.beginPath(); b.arc(x-r*0.3,y-r*0.3,r*0.55,0,7); b.fill(); }
+    for(let i=0;i<8;i++){ const x=rnd(W),y=rnd(H); // воронки
+      b.strokeStyle='rgba(10,12,8,.7)'; b.lineWidth=6; b.beginPath(); b.arc(x,y,rnd(12,24),0,7); b.stroke(); }
+  }
+  const st={};
+  function restart(){
+    st.player={x:170,y:H/2,a:0,ta:0,hp:100,reload:0,v:0};
+    st.enemies=[]; st.shells=[]; st.parts=[]; st.wrecks=[];
+    st.wave=1; st.score=0; st.kills=0; st.over=false; st.paused=false;
+    st.pending=3; st.spawnT=0.5; st.banner='ВОЛНА 1'; st.bannerT=2; st.waveClearT=0;
+    st.shake=0; st.hurtT=0; st.demoDeadT=0; st.markT=0;
+    mg.clearRect(0,0,W,H);
+    spawnWave(3);
+  }
+  function spawnWave(n){ st.pending=n; st.spawnT=0.4; }
+  function spawnEnemy(){
+    let x,y,ok=false,tries=0;
+    while(!ok&&tries++<40){ x=rnd(W*0.62,W-60); y=rnd(50,H-50);
+      ok=rocks.every(r=>Math.hypot(x-r.x,y-r.y)>r.r+40); }
+    st.enemies.push({x,y,a:Math.PI,ta:Math.PI,hp:100,fireT:rnd(1,2.2),wander:rnd(6),v:0});
+  }
+  function boom(x,y,big){
+    st.parts.push({x,y,vx:0,vy:0,life:0.5,max:0.5,type:'ring',size:big?70:36});
+    for(let i=0;i<(big?26:12);i++){ const a=rnd(6.28),s=rnd(40,big?300:180);
+      st.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rnd(0.3,0.7),max:0.7,type:'spark',size:rnd(2,4)}); }
+    for(let i=0;i<(big?10:5);i++){ const a=rnd(6.28),s=rnd(10,60);
+      st.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,life:rnd(0.6,1.3),max:1.3,type:'smoke',size:rnd(8,16)}); }
+    if(!st.demo){ noiseBurst(big?0.5:0.22, big?420:900, big?0.7:0.4); if(big) beep(58,0.4,'sine',0.5); }
+    st.shake=Math.min(10,st.shake+(big?8:3));
+  }
+  function fire(t,team){
+    const sp=560, tip=30;
+    st.shells.push({x:t.x+Math.cos(t.ta)*tip,y:t.y+Math.sin(t.ta)*tip,
+      vx:Math.cos(t.ta)*sp,vy:Math.sin(t.ta)*sp,team,life:2.2});
+    st.parts.push({x:t.x+Math.cos(t.ta)*tip,y:t.y+Math.sin(t.ta)*tip,vx:0,vy:0,life:0.08,max:0.08,type:'flash',size:16});
+    if(team==='p'&&!st.demo){ noiseBurst(0.12,1800,0.45); beep(150,0.09,'square',0.3); }
+  }
+  function losClear(x1,y1,x2,y2){
+    for(let i=1;i<10;i++){ const t=i/10,x=lerp(x1,x2,t),y=lerp(y1,y2,t);
+      for(const r of rocks) if(Math.hypot(x-r.x,y-r.y)<r.r+6) return false; }
+    return true;
+  }
+  function moveTank(t,v,turn,dt){
+    t.a+=turn*dt; t.v=v;
+    t.x+=Math.cos(t.a)*v*dt; t.y+=Math.sin(t.a)*v*dt;
+    t.x=clamp(t.x,34,W-34); t.y=clamp(t.y,30,H-30);
+    for(const r of rocks){ const d=Math.hypot(t.x-r.x,t.y-r.y);
+      if(d<r.r+22){ const push=(r.r+22-d); t.x+=(t.x-r.x)/d*push; t.y+=(t.y-r.y)/d*push; } }
+  }
+  function update(dt,t){
+    if(st.paused) return;
+    if(st.bannerT>0) st.bannerT-=dt;
+    st.shake=Math.max(0,st.shake-dt*22); st.hurtT=Math.max(0,st.hurtT-dt);
+    /* пополнение волны */
+    if(st.pending>0){ st.spawnT-=dt; if(st.spawnT<=0){ spawnEnemy(); st.pending--; st.spawnT=0.55; } }
+    const p=st.player;
+    if(!st.over){
+      p.reload=Math.max(0,p.reload-dt);
+      let v=0,turn=0,aimX=inp.mx,aimY=inp.my,wantFire=false;
+      if(st.demo){ /* автопилот демо-режима на экране */
+        p.hp=Math.min(100,p.hp+4*dt);
+        let near=null,nd=1e9;
+        for(const e of st.enemies){ const d=Math.hypot(e.x-p.x,e.y-p.y); if(d<nd){nd=d;near=e;} }
+        if(near){
+          const ang=Math.atan2(near.y-p.y,near.x-p.x);
+          turn=clamp(angDiff(p.a,ang+(nd<230?Math.PI:0)),-1,1)*2.2;
+          v=nd>340?130:(nd<230?-80:60*Math.sin(t*0.7));
+          const lead=nd/560;
+          aimX=near.x+Math.cos(near.a)*near.v*lead; aimY=near.y+Math.sin(near.a)*near.v*lead;
+          const ta=Math.atan2(aimY-p.y,aimX-p.x);
+          wantFire=Math.abs(angDiff(p.ta,ta))<0.15&&nd<620;
+        } else { v=50*Math.sin(t*0.4); turn=0.4; }
+      } else {
+        if(keys.has('KeyW')||keys.has('ArrowUp')) v=140;
+        if(keys.has('KeyS')||keys.has('ArrowDown')) v=-90;
+        if(keys.has('KeyA')||keys.has('ArrowLeft')) turn=-2.4;
+        if(keys.has('KeyD')||keys.has('ArrowRight')) turn=2.4;
+        wantFire=inp.down||keys.has('Space');
+      }
+      moveTank(p,v,turn,dt);
+      const target=Math.atan2(aimY-p.y,aimX-p.x);
+      p.ta+=clamp(angDiff(p.ta,target),-3.6*dt,3.6*dt);
+      if(wantFire&&p.reload<=0){ fire(p,'p'); p.reload=0.85; }
+      /* следы гусениц наterrain-слое */
+      st.markT-=dt;
+      if(Math.abs(v)>20&&st.markT<=0){ st.markT=0.07;
+        mg.save(); mg.translate(p.x,p.y); mg.rotate(p.a);
+        mg.fillStyle='rgba(12,14,10,.28)'; mg.fillRect(-6,-14,10,5); mg.fillRect(-6,9,10,5); mg.restore(); }
+    } else if(st.demo){ st.demoDeadT+=dt; if(st.demoDeadT>2.6) restart(); }
+    /* враги */
+    for(const e of st.enemies){
+      const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy),ang=Math.atan2(dy,dx);
+      let avoid=0;
+      for(const r of rocks){ const rd=Math.hypot(e.x-r.x,e.y-r.y);
+        if(rd<r.r+70) avoid+=angDiff(e.a,Math.atan2(e.y-r.y,e.x-r.x))*0.8; }
+      const hullTarget=ang+(d<230?Math.PI:0)+Math.sin(t*0.8+e.wander)*0.5+avoid;
+      const turn=clamp(angDiff(e.a,hullTarget),-1,1)*1.9;
+      const v=d>340?105:(d<220?-70:0);
+      moveTank(e,v,turn,dt);
+      e.ta+=clamp(angDiff(e.ta,ang+Math.sin(t*1.3+e.wander)*0.05),-2.6*dt,2.6*dt);
+      e.fireT-=dt;
+      if(e.fireT<=0&&!st.over&&d<560&&losClear(e.x,e.y,p.x,p.y)){ fire(e,'e'); e.fireT=rnd(1.6,2.5); }
+      /* расталкивание танков */
+      for(const o of st.enemies){ if(o===e) continue; const od=Math.hypot(e.x-o.x,e.y-o.y);
+        if(od<44&&od>0){ e.x+=(e.x-o.x)/od*1.5; e.y+=(e.y-o.y)/od*1.5; } }
+    }
+    /* снаряды */
+    for(let i=st.shells.length-1;i>=0;i--){ const s=st.shells[i];
+      s.x+=s.vx*dt; s.y+=s.vy*dt; s.life-=dt;
+      let dead=s.life<=0||s.x<0||s.x>W||s.y<0||s.y>H;
+      if(!dead) for(const r of rocks) if(Math.hypot(s.x-r.x,s.y-r.y)<r.r){ boom(s.x,s.y,false); dead=true; break; }
+      if(!dead&&s.team==='p'){ for(let j=st.enemies.length-1;j>=0;j--){ const e=st.enemies[j];
+        if(Math.hypot(s.x-e.x,s.y-e.y)<22){ e.hp-=34; boom(s.x,s.y,false); dead=true;
+          if(e.hp<=0){ st.enemies.splice(j,1); st.kills++; st.score+=100;
+            st.wrecks.push({x:e.x,y:e.y,a:e.a,t:3}); boom(e.x,e.y,true); } break; } } }
+      if(!dead&&s.team==='e'&&!st.over&&Math.hypot(s.x-p.x,s.y-p.y)<22){
+        p.hp-=12; st.hurtT=0.4; boom(s.x,s.y,false); dead=true;
+        if(p.hp<=0){ st.over=true; boom(p.x,p.y,true); st.demoDeadT=0;
+          if(!st.demo){ beep(120,0.6,'sawtooth',0.4); } } }
+      if(dead) st.shells.splice(i,1);
+    }
+    /* частицы */
+    for(let i=st.parts.length-1;i>=0;i--){ const q=st.parts[i];
+      q.life-=dt; q.x+=q.vx*dt; q.y+=q.vy*dt;
+      if(q.type==='smoke'){ q.vy-=20*dt; q.size+=14*dt; }
+      if(q.life<=0) st.parts.splice(i,1); }
+    for(let i=st.wrecks.length-1;i>=0;i--){ st.wrecks[i].t-=dt; if(st.wrecks[i].t<=0) st.wrecks.splice(i,1); }
+    /* следующая волна */
+    if(!st.over&&st.enemies.length===0&&st.pending===0){
+      st.waveClearT+=dt;
+      if(st.waveClearT>2.2){ st.waveClearT=0; st.wave++; st.score+=st.wave*50;
+        p.hp=Math.min(100,p.hp+18); st.banner='ВОЛНА '+st.wave; st.bannerT=2;
+        spawnWave(Math.min(2+st.wave,8)); if(!st.demo) beep(880,0.12,'square',0.25); }
+    } else st.waveClearT=0;
+  }
+  function drawTank(t,color,isPlayer){
+    g.save(); g.translate(t.x,t.y); g.rotate(t.a);
+    g.fillStyle='#0c0e0a'; g.fillRect(-21,-15,42,7); g.fillRect(-21,8,42,7); // гусеницы
+    g.fillStyle=color; g.beginPath(); g.roundRect(-19,-11,38,22,5); g.fill();
+    g.fillStyle='rgba(0,0,0,.3)'; g.fillRect(-19,-11,38,5);
+    g.restore();
+    g.save(); g.translate(t.x,t.y); g.rotate(t.ta);
+    g.fillStyle='#0e1116'; g.fillRect(8,-3,26,6); // ствол
+    g.fillStyle=isPlayer?'#e9edfa':'#2a2030'; g.beginPath(); g.arc(0,0,10,0,7); g.fill();
+    g.strokeStyle=color; g.lineWidth=2; g.stroke();
+    g.restore();
+    /* полоска HP */
+    g.fillStyle='rgba(6,8,14,.7)'; g.fillRect(t.x-19,t.y-30,38,5);
+    g.fillStyle=isPlayer?'#00e5ff':'#ff3d5e'; g.fillRect(t.x-18,t.y-29,36*clamp(t.hp/100,0,1),3);
+    if(isPlayer){ g.strokeStyle='rgba(0,229,255,.5)'; g.lineWidth=1.5;
+      g.beginPath(); g.arc(t.x,t.y,26,0,7); g.stroke(); }
+  }
+  function draw(t){
+    g.save();
+    if(st.shake>0) g.translate(rnd(-st.shake,st.shake),rnd(-st.shake,st.shake));
+    g.drawImage(bg,0,0); g.drawImage(marks,0,0);
+    for(const w of st.wrecks){ g.save(); g.translate(w.x,w.y); g.rotate(w.a);
+      g.fillStyle='#14161a'; g.beginPath(); g.roundRect(-19,-11,38,22,5); g.fill();
+      g.fillStyle='rgba(255,120,40,'+(w.t/3*0.5)+')'; g.beginPath(); g.arc(0,0,8,0,7); g.fill(); g.restore(); }
+    for(const e of st.enemies) drawTank(e,'#b03060',false);
+    if(!st.over) drawTank(st.player,'#00b8d9',true);
+    for(const s of st.shells){
+      g.strokeStyle=s.team==='p'?'rgba(0,229,255,.9)':'rgba(255,80,120,.9)';
+      g.lineWidth=3; g.beginPath(); g.moveTo(s.x-s.vx*0.03,s.y-s.vy*0.03); g.lineTo(s.x,s.y); g.stroke();
+      g.fillStyle='#fff'; g.beginPath(); g.arc(s.x,s.y,2.5,0,7); g.fill(); }
+    for(const q of st.parts){ const a=clamp(q.life/q.max,0,1);
+      if(q.type==='spark'){ g.fillStyle=`rgba(255,${180+rnd(60)|0},60,${a})`; g.fillRect(q.x-q.size/2,q.y-q.size/2,q.size,q.size); }
+      else if(q.type==='smoke'){ g.fillStyle=`rgba(80,86,96,${a*0.4})`; g.beginPath(); g.arc(q.x,q.y,q.size,0,7); g.fill(); }
+      else if(q.type==='ring'){ g.strokeStyle=`rgba(255,200,120,${a})`; g.lineWidth=4*a;
+        g.beginPath(); g.arc(q.x,q.y,q.size*(1-a)+8,0,7); g.stroke(); }
+      else if(q.type==='flash'){ g.fillStyle=`rgba(255,240,180,${a})`; g.beginPath(); g.arc(q.x,q.y,q.size,0,7); g.fill(); } }
+    g.restore();
+    /* HUD */
+    g.fillStyle='rgba(8,11,20,.78)'; g.beginPath(); g.roundRect(14,12,320,96,10); g.fill();
+    g.strokeStyle='rgba(0,229,255,.5)'; g.lineWidth=1.5; g.stroke();
+    g.font=F(21); g.fillStyle='#00e5ff'; g.textAlign='left';
+    g.shadowColor='#00e5ff'; g.shadowBlur=10; g.fillText('WAR THUNDER',28,42); g.shadowBlur=0;
+    g.font=FB(12); g.fillStyle='#8b94ad'; g.fillText('АРКАДНЫЕ ТАНКОВЫЕ БОИ',28,60);
+    g.fillStyle='#1a2136'; g.fillRect(28,70,200,10);
+    g.fillStyle=st.player.hp>40?'#3dff9a':'#ff3d5e'; g.fillRect(28,70,200*clamp(st.player.hp/100,0,1),10);
+    g.fillStyle='#1a2136'; g.fillRect(28,86,200,6);
+    g.fillStyle='#00e5ff'; g.fillRect(28,86,200*(1-st.player.reload/0.85),6);
+    g.font=F(17); g.fillStyle='#fff'; g.fillText('СЧЁТ '+st.score,244,80);
+    g.font=FB(13,800); g.fillStyle='#a855f7'; g.fillText('ВОЛНА '+st.wave+' · УНИЧТОЖЕНО '+st.kills,244,98);
+    if(st.demo){
+      const pulse=0.6+0.4*Math.sin(t*4);
+      g.fillStyle='rgba(8,11,20,.78)'; g.beginPath(); g.roundRect(W-330,12,316,44,10); g.fill();
+      g.strokeStyle=`rgba(255,47,214,${pulse})`; g.stroke();
+      g.font=F(16); g.fillStyle='#ff2fd6'; g.textAlign='center';
+      g.fillText('ДЕМО · КЛИК ПО МОНИТОРУ — ИГРАТЬ',W-172,40);
+    }
+    if(st.bannerT>0){ g.font=F(46); g.textAlign='center';
+      g.fillStyle=`rgba(0,229,255,${clamp(st.bannerT,0,1)})`;
+      g.shadowColor='#00e5ff'; g.shadowBlur=24; g.fillText(st.banner,W/2,H/2-40); g.shadowBlur=0; }
+    if(!st.demo&&!st.over&&!st.paused){ /* прицел */
+      g.strokeStyle='#00e5ff'; g.lineWidth=2;
+      g.beginPath(); g.arc(inp.mx,inp.my,14,0,7); g.stroke();
+      for(let i=0;i<4;i++){ const a=i*Math.PI/2;
+        g.beginPath(); g.moveTo(inp.mx+Math.cos(a)*18,inp.my+Math.sin(a)*18);
+        g.lineTo(inp.mx+Math.cos(a)*26,inp.my+Math.sin(a)*26); g.stroke(); }
+      g.strokeStyle='rgba(255,255,255,.85)';
+      g.beginPath(); g.arc(inp.mx,inp.my,20,-Math.PI/2,-Math.PI/2+(1-st.player.reload/0.85)*6.283); g.stroke(); }
+    if(st.hurtT>0){ g.strokeStyle=`rgba(255,61,94,${st.hurtT*1.6})`; g.lineWidth=14; g.strokeRect(7,7,W-14,H-14); }
+    if(st.paused){ veil('ПАУЗА','#00e5ff','P — продолжить'); }
+    if(st.over){ veil('ПОДБИТ!','#ff3d5e',`Счёт ${st.score} · Волна ${st.wave} · ${st.demo?'автоперезапуск…':'R — заново · ESC — выйти'}`); }
+    function veil(title,color,sub){
+      g.fillStyle='rgba(4,6,12,.62)'; g.fillRect(0,0,W,H);
+      g.font=F(56); g.textAlign='center'; g.fillStyle=color;
+      g.shadowColor=color; g.shadowBlur=26; g.fillText(title,W/2,H/2-10); g.shadowBlur=0;
+      g.font=FB(18); g.fillStyle='#c6cde0'; g.fillText(sub,W/2,H/2+34);
+    }
+  }
+  restart();
+  return { st, inp, update, draw, restart,
+    hud:()=>`ВОЛНА ${st.wave} · СЧЁТ ${st.score}`,
+    canvas, W, H };
+}
+
+/* ================================================================
+   ИГРА 2: GTA VI — нео-Вайс-Сити на ТВ 50″.
+   Открытый город, трафик, копы, розыск, чекпоинты за кэш, нитро,
+   дрифт с ручника, миникарта. Полноценный игровой цикл.
+   ================================================================ */
+function createGTA(canvas){
+  const g=canvas.getContext('2d'), W=TV_W, H=TV_H;
+  const CELL=390, ROAD=90, COLS=6, ROWS=4, WW=COLS*CELL+ROAD, WH=ROWS*CELL+ROAD;
+  const vRoads=[], hRoads=[], solids=[];
+  for(let i=0;i<=COLS;i++) vRoads.push(45+i*CELL);
+  for(let j=0;j<=ROWS;j++) hRoads.push(45+j*CELL);
+  const bg=document.createElement('canvas'); bg.width=WW; bg.height=WH;
+  {
+    const b=bg.getContext('2d');
+    b.fillStyle='#12141d'; b.fillRect(0,0,WW,WH);
+    /* разметка дорог */
+    b.strokeStyle='rgba(90,105,150,.55)'; b.lineWidth=3; b.setLineDash([26,22]);
+    for(const x of vRoads){ b.beginPath(); b.moveTo(x,0); b.lineTo(x,WH); b.stroke(); }
+    for(const y of hRoads){ b.beginPath(); b.moveTo(0,y); b.lineTo(WW,y); b.stroke(); }
+    b.setLineDash([]);
+    b.strokeStyle='rgba(0,229,255,.16)'; b.lineWidth=2;
+    for(const x of vRoads){ for(const o of [-42,42]){ b.beginPath(); b.moveTo(x+o,0); b.lineTo(x+o,WH); b.stroke(); } }
+    for(const y of hRoads){ for(const o of [-42,42]){ b.beginPath(); b.moveTo(0,y+o); b.lineTo(WW,y+o); b.stroke(); } }
+    /* зебры на перекрёстках */
+    b.fillStyle='rgba(200,210,235,.28)';
+    for(const x of vRoads) for(const y of hRoads){
+      for(let k=0;k<5;k++){ b.fillRect(x-38+k*16,y-58,9,14); b.fillRect(x-38+k*16,y+44,9,14);
+        b.fillRect(x-58,y-38+k*16,14,9); b.fillRect(x+44,y-38+k*16,14,9); } }
+    const roofs=['#1a1f33','#232a44','#181c2e','#2a2140','#1f2438'];
+    const neonCols=['#00e5ff','#ff2fd6','#a855f7','#ffb020'];
+    function palm(x,y){
+      b.fillStyle='#3a2f22'; b.beginPath(); b.arc(x,y,4.5,0,7); b.fill();
+      b.strokeStyle='#1fbf8f'; b.lineWidth=3.5;
+      for(let i=0;i<6;i++){ const a=i/6*6.283;
+        b.beginPath(); b.moveTo(x,y); b.quadraticCurveTo(x+Math.cos(a)*12,y+Math.sin(a)*12-4,x+Math.cos(a)*20,y+Math.sin(a)*20); b.stroke(); }
+    }
+    for(let i=0;i<COLS;i++) for(let j=0;j<ROWS;j++){
+      const x0=90+i*CELL, y0=90+j*CELL;
+      b.fillStyle='#20263a'; b.fillRect(x0-14,y0-14,328,328); // тротуар
+      if(i===1&&j===1){ /* парк */
+        b.fillStyle='#12332a'; b.fillRect(x0,y0,300,300);
+        b.strokeStyle='rgba(220,230,240,.2)'; b.lineWidth=8;
+        b.beginPath(); b.moveTo(x0,y0+150); b.quadraticCurveTo(x0+150,y0+60,x0+300,y0+150); b.stroke();
+        b.fillStyle='#0a3d4d'; b.beginPath(); b.arc(x0+210,y0+210,52,0,7); b.fill();
+        b.strokeStyle='rgba(0,229,255,.5)'; b.lineWidth=3; b.stroke();
+        solids.push({x:x0+158,y:y0+158,w:104,h:104});
+        for(let k=0;k<10;k++) palm(x0+rnd(30,270),y0+rnd(30,270));
+        continue;
+      }
+      if(i===4&&j===2){ /* площадь с фонтаном */
+        b.fillStyle='#1c2236'; b.fillRect(x0,y0,300,300);
+        b.strokeStyle='rgba(255,47,214,.6)'; b.lineWidth=4;
+        b.beginPath(); b.arc(x0+150,y0+150,64,0,7); b.stroke();
+        b.fillStyle='#0a2d4d'; b.beginPath(); b.arc(x0+150,y0+150,52,0,7); b.fill();
+        b.fillStyle='rgba(0,229,255,.8)'; b.beginPath(); b.arc(x0+150,y0+150,12,0,7); b.fill();
+        solids.push({x:x0+92,y:y0+92,w:116,h:116});
+        palm(x0+30,y0+30); palm(x0+270,y0+30); palm(x0+30,y0+270); palm(x0+270,y0+270);
+        continue;
+      }
+      /* квартал 2×2 здания */
+      for(let a=0;a<2;a++) for(let c=0;c<2;c++){
+        const bx=x0+12+a*150, by=y0+12+c*150, bw=rnd(112,132), bh=rnd(112,132);
+        solids.push({x:bx,y:by,w:bw,h:bh});
+        b.fillStyle='rgba(0,0,0,.45)'; b.fillRect(bx+6,by+8,bw,bh);
+        b.fillStyle=roofs[(Math.random()*roofs.length)|0]; b.fillRect(bx,by,bw,bh);
+        b.strokeStyle='rgba(255,255,255,.07)'; b.lineWidth=2; b.strokeRect(bx+8,by+8,bw-16,bh-16);
+        b.fillStyle='rgba(255,255,255,.1)';
+        for(let k=0;k<4;k++) b.fillRect(bx+rnd(14,bw-24),by+rnd(14,bh-24),rnd(8,16),rnd(8,16));
+        if(Math.random()<0.5){ const nc=neonCols[(Math.random()*neonCols.length)|0];
+          b.strokeStyle=nc; b.lineWidth=3; b.shadowColor=nc; b.shadowBlur=12;
+          b.strokeRect(bx+3,by+3,bw-6,bh-6); b.shadowBlur=0; }
+      }
+      palm(x0-8,y0-8); palm(x0+308,y0-8);
+    }
+    /* неоновое зарево города */
+    for(let k=0;k<14;k++){ const x=rnd(WW),y=rnd(WH),r=rnd(120,260);
+      const rg=b.createRadialGradient(x,y,0,x,y,r);
+      const c=Math.random()<0.5?'0,229,255':'255,47,214';
+      rg.addColorStop(0,`rgba(${c},.06)`); rg.addColorStop(1,'rgba(0,0,0,0)');
+      b.fillStyle=rg; b.fillRect(x-r,y-r,r*2,r*2); }
+  }
+  const st={};
+  function roadPoint(){
+    if(Math.random()<0.5){ const x=vRoads[(Math.random()*vRoads.length)|0]+(Math.random()<0.5?-18:18);
+      return {x,y:rnd(100,WH-100)}; }
+    const y=hRoads[(Math.random()*hRoads.length)|0]+(Math.random()<0.5?-18:18);
+    return {x:rnd(100,WW-100),y};
+  }
+  function restart(){
+    st.car={x:vRoads[1],y:hRoads[2],a:0,vx:0,vy:0,speed:0,nitro:100,drift:false,throttle:0,braking:false};
+    st.cam={x:st.car.x,y:st.car.y,zoom:1};
+    st.cash=0; st.stars=0; st.combo=0; st.comboT=0; st.crimeT=0; st.decayT=0;
+    st.busted=false; st.paused=false; st.crimeCd=0; st.crashCd=0; st.stuckT=0;
+    st.parts=[]; st.skids=[]; st.shake=0; st.banner='VICE CITY · NEO'; st.bannerT=2.4;
+    st.cp=roadPoint(); st.cpPulse=0;
+    st.traffic=[]; st.police=[];
+    for(let i=0;i<14;i++){
+      const horiz=Math.random()<0.5;
+      st.traffic.push({ horiz,
+        lane:(horiz?hRoads:vRoads)[(Math.random()*(horiz?hRoads:vRoads).length)|0]+(Math.random()<0.5?-18:18),
+        pos:rnd(0,horiz?WW:WH), dir:Math.random()<0.5?1:-1, speed:rnd(85,140),
+        color:['#3a4a6a','#6a3a5a','#3a6a5a','#8a8fa8','#5a4a8a'][(Math.random()*5)|0], stunned:0, a:0 });
+    }
+  }
+  function crime(){
+    if(st.demo||st.crimeCd>0) return;
+    st.crimeCd=1.5; st.stars=Math.min(5,st.stars+1); st.crimeT=9;
+    st.banner='РОЗЫСК +1 ★'; st.bannerT=1.4;
+    beep(660,0.1,'square',0.3); beep(520,0.12,'square',0.3,0.12);
+  }
+  function burst(x,y,n,cols){
+    for(let i=0;i<n;i++){ const a=rnd(6.28),s=rnd(30,190);
+      st.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rnd(0.3,0.8),max:0.8,
+        color:cols[(Math.random()*cols.length)|0],size:rnd(2,5)}); }
+  }
+  function collideSolids(o,r,bounce){
+    for(const s of solids){
+      const nx=clamp(o.x,s.x,s.x+s.w), ny=clamp(o.y,s.y,s.y+s.h);
+      const dx=o.x-nx, dy=o.y-ny, d=Math.hypot(dx,dy);
+      if(d<r&&d>0.001){
+        o.x+=dx/d*(r-d); o.y+=dy/d*(r-d);
+        if(bounce){ const vn=(o.vx*dx+o.vy*dy)/d;
+          if(vn<0){ o.vx-=dx/d*vn*1.6; o.vy-=dy/d*vn*1.6; }
+          const impact=Math.abs(vn);
+          o.speed*=0.55;
+          if(impact>140){ burst(o.x,o.y,8,['#ffb020','#fff','#00e5ff']); st.shake=Math.min(8,st.shake+4);
+            if(!st.demo&&st.crashCd<=0){ st.crashCd=0.25; noiseBurst(0.2,900,0.5); } } }
+        return true;
+      }
+    }
+    return false;
+  }
+  function update(dt,t){
+    if(st.paused||st.busted) return;
+    if(st.bannerT>0) st.bannerT-=dt;
+    st.crimeCd=Math.max(0,st.crimeCd-dt); st.crashCd=Math.max(0,st.crashCd-dt);
+    st.shake=Math.max(0,st.shake-dt*20); st.cpPulse+=dt;
+    const c=st.car;
+    let throttle=0, steer=0, hb=false, nitroKey=false;
+    if(st.demo){ /* автопилот демо */
+      const dx=st.cp.x-c.x, dy=st.cp.y-c.y, want=Math.atan2(dy,dx);
+      const diff=angDiff(c.a,want);
+      steer=clamp(diff*2.2,-1,1);
+      throttle=Math.abs(diff)>1.1?0.25:0.85;
+      hb=Math.abs(diff)>1.6&&Math.abs(c.speed)>230;
+      nitroKey=Math.abs(diff)<0.2&&c.nitro>40;
+      if(Math.abs(c.speed)<20){ st.stuckT+=dt;
+        if(st.stuckT>2.5){ st.stuckT=0; const rp=roadPoint(); c.x=rp.x; c.y=rp.y; c.vx=c.vy=c.speed=0;
+          c.a=Math.atan2(st.cp.y-c.y,st.cp.x-c.x); burst(c.x,c.y,14,['#00e5ff','#fff']); } }
+      else st.stuckT=0;
+    } else {
+      if(keys.has('KeyW')||keys.has('ArrowUp')) throttle=1;
+      if(keys.has('KeyS')||keys.has('ArrowDown')) throttle=-1;
+      if(keys.has('KeyA')||keys.has('ArrowLeft')) steer=-1;
+      if(keys.has('KeyD')||keys.has('ArrowRight')) steer=1;
+      hb=keys.has('Space'); nitroKey=keys.has('ShiftLeft')||keys.has('ShiftRight');
+    }
+    c.throttle=throttle; c.braking=throttle<0&&c.speed>10;
+    const boosting=nitroKey&&c.nitro>0&&throttle>0;
+    if(boosting){ c.nitro=Math.max(0,c.nitro-38*dt);
+      if(Math.random()<0.6) st.parts.push({x:c.x-Math.cos(c.a)*20,y:c.y-Math.sin(c.a)*20,
+        vx:-Math.cos(c.a)*120+rnd(-30,30),vy:-Math.sin(c.a)*120+rnd(-30,30),
+        life:0.25,max:0.25,color:'#00e5ff',size:rnd(3,6)});
+    } else c.nitro=Math.min(100,c.nitro+11*dt);
+    const maxF=460*(boosting?1.28:1);
+    if(throttle>0) c.speed+=300*(boosting?1.6:1)*dt;
+    else if(throttle<0){ if(c.speed>10) c.speed-=500*dt; else c.speed-=200*dt; }
+    c.speed-=c.speed*0.55*dt;
+    c.speed=clamp(c.speed,-150,maxF);
+    c.a+=steer*2.1*dt*clamp(c.speed/240,-1,1)*(hb?1.35:1);
+    const grip=hb?3.2:9;
+    const fx=Math.cos(c.a)*c.speed, fy=Math.sin(c.a)*c.speed;
+    c.vx+=(fx-c.vx)*Math.min(1,grip*dt); c.vy+=(fy-c.vy)*Math.min(1,grip*dt);
+    c.x+=c.vx*dt; c.y+=c.vy*dt;
+    c.x=clamp(c.x,20,WW-20); c.y=clamp(c.y,20,WH-20);
+    collideSolids(c,15,true);
+    /* дрифт: следы и дым */
+    const velA=Math.atan2(c.vy,c.vx), drifting=Math.abs(angDiff(c.a,velA))>0.22&&Math.abs(c.speed)>150;
+    c.drift=drifting||hb&&Math.abs(c.speed)>100;
+    if(c.drift){
+      for(const side of [-8,8]){
+        const rx=c.x-Math.cos(c.a)*12-Math.sin(c.a)*side, ry=c.y-Math.sin(c.a)*12+Math.cos(c.a)*side;
+        st.skids.push({x:rx,y:ry,a:c.a,life:6});
+        if(Math.random()<0.3) st.parts.push({x:rx,y:ry,vx:rnd(-20,20),vy:rnd(-20,20),life:0.5,max:0.5,color:'#8b94ad',size:rnd(4,8)});
+      }
+      if(st.skids.length>500) st.skids.splice(0,st.skids.length-500);
+    }
+    for(let i=st.skids.length-1;i>=0;i--){ st.skids[i].life-=dt; if(st.skids[i].life<=0) st.skids.splice(i,1); }
+    /* чекпоинт */
+    if(Math.hypot(c.x-st.cp.x,c.y-st.cp.y)<36){
+      st.combo=Math.min(8,st.combo+1); st.comboT=12;
+      const reward=250+st.combo*50; st.cash+=reward;
+      st.banner='+$ '+fmt$(reward)+(st.combo>1?' · КОМБО ×'+st.combo:''); st.bannerT=1.6;
+      burst(st.cp.x,st.cp.y,26,['#ff2fd6','#00e5ff','#fff','#3dff9a']);
+      if(!st.demo){ beep(880,0.09,'square',0.3); beep(1320,0.14,'square',0.3,0.09); }
+      st.cp=roadPoint();
+    }
+    st.comboT-=dt; if(st.comboT<=0) st.combo=0;
+    /* трафик */
+    for(const tr of st.traffic){
+      tr.stunned=Math.max(0,tr.stunned-dt);
+      const sp=tr.speed*(tr.stunned>0?0.2:1);
+      tr.pos+=tr.dir*sp*dt;
+      if(tr.horiz){ if(tr.pos>WW+40) tr.pos=-40; if(tr.pos<-40) tr.pos=WW+40;
+        tr.x=tr.pos; tr.y=tr.lane; tr.a=tr.dir>0?0:Math.PI; }
+      else { if(tr.pos>WH+40) tr.pos=-40; if(tr.pos<-40) tr.pos=WH+40;
+        tr.x=tr.lane; tr.y=tr.pos; tr.a=tr.dir>0?Math.PI/2:-Math.PI/2; }
+      if(Math.hypot(tr.x-c.x,tr.y-c.y)<27){
+        const d=Math.hypot(tr.x-c.x,tr.y-c.y)||1;
+        c.x+=(c.x-tr.x)/d*4; c.y+=(c.y-tr.y)/d*4;
+        c.vx*=0.5; c.vy*=0.5; c.speed*=0.5; tr.stunned=1.3;
+        burst((c.x+tr.x)/2,(c.y+tr.y)/2,10,['#ffb020','#fff']);
+        crime();
+      }
+    }
+    /* розыск и копы */
+    if(st.crimeT>0){ st.crimeT-=dt; st.decayT=0; }
+    else if(st.stars>0){ st.decayT+=dt; if(st.decayT>4){ st.decayT=0; st.stars--; } }
+    const wantCops=st.demo?0:Math.min(st.stars,4);
+    while(st.police.length<wantCops){
+      const rp=roadPoint();
+      if(Math.hypot(rp.x-c.x,rp.y-c.y)>550)
+        st.police.push({x:rp.x,y:rp.y,a:0,vx:0,vy:0,speed:0,stuck:0});
+      else break;
+    }
+    while(st.police.length>wantCops) st.police.pop();
+    for(const po of st.police){
+      const want=Math.atan2(c.y-po.y,c.x-po.x);
+      po.a+=clamp(angDiff(po.a,want),-2.6*dt,2.6*dt);
+      const target=st.stars>=4?445:400;
+      po.speed+=(target-po.speed)*Math.min(1,1.4*dt);
+      po.vx=Math.cos(po.a)*po.speed; po.vy=Math.sin(po.a)*po.speed;
+      po.x+=po.vx*dt; po.y+=po.vy*dt;
+      po.x=clamp(po.x,20,WW-20); po.y=clamp(po.y,20,WH-20);
+      collideSolids(po,14,true);
+      if(Math.abs(po.speed)<25){ po.stuck+=dt;
+        if(po.stuck>1.4){ po.stuck=0; // анти-застревание: перенос на ближайший перекрёсток
+          let bx=vRoads[0],by=hRoads[0];
+          for(const x of vRoads) if(Math.abs(x-po.x)<Math.abs(bx-po.x)) bx=x;
+          for(const y of hRoads) if(Math.abs(y-po.y)<Math.abs(by-po.y)) by=y;
+          po.x=bx; po.y=by; po.speed=200; burst(po.x,po.y,8,['#ff3d5e','#2f6bff']); } }
+      else po.stuck=0;
+      if(Math.hypot(po.x-c.x,po.y-c.y)<27){
+        if(st.stars>=3){ st.busted=true; st.cash=Math.floor(st.cash/2);
+          st.banner='АРЕСТОВАН'; st.bannerT=3;
+          if(!st.demo){ beep(220,0.5,'sawtooth',0.4); beep(160,0.6,'sawtooth',0.4,0.2); } }
+        else { crime(); const d=Math.hypot(po.x-c.x,po.y-c.y)||1;
+          c.x+=(c.x-po.x)/d*6; c.y+=(c.y-po.y)/d*6; c.speed*=0.6; }
+      }
+    }
+    /* частицы */
+    for(let i=st.parts.length-1;i>=0;i--){ const q=st.parts[i];
+      q.life-=dt; q.x+=q.vx*dt; q.y+=q.vy*dt; q.vx*=0.96; q.vy*=0.96;
+      if(q.life<=0) st.parts.splice(i,1); }
+    /* камера с упреждением и зумом от скорости */
+    const tx=c.x+c.vx*0.35, ty=c.y+c.vy*0.35;
+    st.cam.x+=(tx-st.cam.x)*Math.min(1,4*dt);
+    st.cam.y+=(ty-st.cam.y)*Math.min(1,4*dt);
+    const tz=1.02-Math.abs(c.speed)/460*0.22;
+    st.cam.zoom+=(tz-st.cam.zoom)*Math.min(1,2*dt);
+    const hw=W/2/st.cam.zoom, hh=H/2/st.cam.zoom;
+    st.cam.x=clamp(st.cam.x,hw,WW-hw); st.cam.y=clamp(st.cam.y,hh,WH-hh);
+    /* сирена — только в фокусе и при розыске */
+    if(!st.demo){
+      if(st.stars>0&&!AC.siren&&AC.ctx&&!S.muted){
+        try{ const o=AC.ctx.createOscillator(),gg=AC.ctx.createGain();
+          o.type='triangle'; gg.gain.value=0.05; o.connect(gg); gg.connect(AC.master); o.start();
+          AC.siren={o,gg,t:0}; AC.gameNodes.push(o); }catch(e){}
+      }
+      if(AC.siren){ AC.siren.t+=dt;
+        if(st.stars<=0){ try{AC.siren.o.stop();}catch(e){} AC.siren=null; }
+        else AC.siren.o.frequency.value=(AC.siren.t%0.7<0.35)?660:880; }
+    }
+  }
+  function drawCar(x,y,a,body,isPlayer,police,t){
+    g.save(); g.translate(x,y); g.rotate(a);
+    if(isPlayer){ g.fillStyle='rgba(0,229,255,.2)'; g.beginPath(); g.ellipse(0,0,26,16,0,0,7); g.fill(); }
+    /* фары */
+    g.fillStyle='rgba(210,240,255,.09)';
+    g.beginPath(); g.moveTo(16,-6); g.lineTo(95,-24); g.lineTo(95,4); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(16,6); g.lineTo(95,-4); g.lineTo(95,24); g.closePath(); g.fill();
+    g.fillStyle='#0a0c12';
+    for(const [wx,wy] of [[-11,-10],[-11,10],[11,-10],[11,10]]) g.fillRect(wx-4,wy-2.5,8,5);
+    g.fillStyle=body; g.beginPath(); g.roundRect(-17,-9,34,18,5); g.fill();
+    g.fillStyle='rgba(10,12,20,.85)'; g.beginPath(); g.roundRect(-6,-7,13,14,3); g.fill();
+    if(isPlayer){ g.fillStyle='#fff'; g.fillRect(-17,-2,34,4);
+      g.fillStyle='#12141d'; g.fillRect(-19,-8,4,16); }
+    if(police){ g.fillStyle='#12141d'; g.fillRect(-17,-9,10,18);
+      const ph=Math.sin(t*10)>0;
+      g.fillStyle=ph?'#ff3d5e':'#2f6bff'; g.fillRect(-3,-6,5,5);
+      g.fillStyle=ph?'#2f6bff':'#ff3d5e'; g.fillRect(-3,1,5,5);
+      g.fillStyle=ph?'rgba(255,61,94,.3)':'rgba(47,107,255,.3)';
+      g.beginPath(); g.arc(0,0,22,0,7); g.fill(); }
+    g.fillStyle='#ffe9b0'; g.fillRect(15,-7,3,4); g.fillRect(15,3,3,4);
+    g.fillStyle=isPlayer&&st.car.braking?'#ff3d5e':'rgba(255,60,80,.5)';
+    g.fillRect(-18,-7,3,4); g.fillRect(-18,3,3,4);
+    g.restore();
+  }
+  function draw(t){
+    const c=st.car;
+    g.save();
+    g.fillStyle='#0a0c14'; g.fillRect(0,0,W,H);
+    g.translate(W/2,H/2);
+    if(st.shake>0) g.translate(rnd(-st.shake,st.shake),rnd(-st.shake,st.shake));
+    g.scale(st.cam.zoom,st.cam.zoom);
+    g.translate(-st.cam.x,-st.cam.y);
+    g.drawImage(bg,0,0);
+    /* следы дрифта */
+    g.strokeStyle='rgba(8,10,14,.6)'; g.lineWidth=5; g.lineCap='round';
+    for(const s of st.skids){ g.globalAlpha=clamp(s.life/6,0,1)*0.7;
+      g.beginPath(); g.moveTo(s.x,s.y); g.lineTo(s.x-Math.cos(s.a)*7,s.y-Math.sin(s.a)*7); g.stroke(); }
+    g.globalAlpha=1;
+    /* чекпоинт */
+    const pu=0.7+0.3*Math.sin(st.cpPulse*5);
+    g.strokeStyle=`rgba(255,47,214,${pu})`; g.lineWidth=4;
+    g.beginPath(); g.arc(st.cp.x,st.cp.y,26+4*Math.sin(st.cpPulse*5),0,7); g.stroke();
+    g.strokeStyle='rgba(255,47,214,.4)'; g.lineWidth=2;
+    g.beginPath(); g.arc(st.cp.x,st.cp.y,38,0,7); g.stroke();
+    const beam=g.createLinearGradient(st.cp.x,st.cp.y-110,st.cp.x,st.cp.y);
+    beam.addColorStop(0,'rgba(255,47,214,0)'); beam.addColorStop(1,'rgba(255,47,214,.4)');
+    g.fillStyle=beam; g.fillRect(st.cp.x-9,st.cp.y-110,18,110);
+    g.font=F(22); g.fillStyle='#ff2fd6'; g.textAlign='center'; g.fillText('$',st.cp.x,st.cp.y+8);
+    for(const tr of st.traffic) drawCar(tr.x,tr.y,tr.a+(tr.stunned>0?Math.sin(t*20)*0.2:0),tr.color,false,false,t);
+    for(const po of st.police) drawCar(po.x,po.y,po.a,'#e9edfa',false,true,t);
+    drawCar(c.x,c.y,c.a,'#ff2fd6',true,false,t);
+    for(const q of st.parts){ g.globalAlpha=clamp(q.life/q.max,0,1);
+      g.fillStyle=q.color; g.fillRect(q.x-q.size/2,q.y-q.size/2,q.size,q.size); }
+    g.globalAlpha=1;
+    g.restore();
+    /* стрелка к чекпоинту, если он за кадром */
+    const sx=(st.cp.x-st.cam.x)*st.cam.zoom+W/2, sy=(st.cp.y-st.cam.y)*st.cam.zoom+H/2;
+    if(sx<20||sx>W-20||sy<20||sy>H-20){
+      const ax=clamp(sx,34,W-34), ay=clamp(sy,60,H-70);
+      const aa=Math.atan2(sy-H/2,sx-W/2);
+      g.save(); g.translate(ax,ay); g.rotate(aa);
+      g.fillStyle='#ff2fd6'; g.shadowColor='#ff2fd6'; g.shadowBlur=10;
+      g.beginPath(); g.moveTo(16,0); g.lineTo(-8,-10); g.lineTo(-8,10); g.closePath(); g.fill();
+      g.restore(); g.shadowBlur=0;
+      g.font=FB(12,800); g.fillStyle='#ff9dea'; g.textAlign='center';
+      g.fillText(Math.round(Math.hypot(st.cp.x-c.x,st.cp.y-c.y)*0.3)+' м',ax,ay+26);
+    }
+    /* HUD */
+    g.fillStyle='rgba(8,11,20,.8)'; g.beginPath(); g.roundRect(12,10,224,86,10); g.fill();
+    g.strokeStyle='rgba(255,47,214,.5)'; g.lineWidth=1.5; g.stroke();
+    g.font=F(24); g.textAlign='left'; g.fillStyle='#fff';
+    g.shadowColor='#ff2fd6'; g.shadowBlur=12; g.fillText('GTA VI',26,40); g.shadowBlur=0;
+    g.font=FB(10,800); g.fillStyle='#8b94ad'; g.fillText('VICE CITY · NEO EDITION',26,54);
+    g.font=F(20); g.fillStyle='#3dff9a'; g.fillText('$ '+fmt$(st.cash),26,80);
+    for(let i=0;i<5;i++){ g.font=F(16);
+      g.fillStyle=i<st.stars?'#ff2fd6':'#2a3450';
+      if(i<st.stars){ g.shadowColor='#ff2fd6'; g.shadowBlur=8; }
+      g.fillText('★',150+i*17,80); g.shadowBlur=0; }
+    if(st.combo>1){ g.font=F(13); g.fillStyle='#ffb020'; g.fillText('КОМБО ×'+st.combo,150,40); }
+    /* миссия */
+    g.font=FB(14,800); g.textAlign='center'; g.fillStyle='#c6cde0';
+    g.fillText(st.stars>0?'ОТОРВИСЬ ОТ КОПОВ!':'ДОБЕРИСЬ ДО РОЗОВОЙ МЕТКИ',W/2,26);
+    if(st.stars>0){ const fl=Math.sin(t*8)>0;
+      g.strokeStyle=fl?'rgba(255,61,94,.8)':'rgba(47,107,255,.8)'; g.lineWidth=5; g.strokeRect(3,3,W-6,H-6); }
+    /* спидометр */
+    const kmh=Math.round(Math.abs(c.speed)*0.36);
+    g.fillStyle='rgba(8,11,20,.8)'; g.beginPath(); g.roundRect(W-150,H-88,138,76,10); g.fill();
+    g.strokeStyle='rgba(0,229,255,.5)'; g.stroke();
+    g.font=F(30); g.fillStyle='#00e5ff'; g.textAlign='right'; g.fillText(String(kmh),W-70,H-42);
+    g.font=FB(12,800); g.fillStyle='#8b94ad'; g.fillText('км/ч',W-26,H-42);
+    g.fillStyle='#1a2136'; g.fillRect(W-138,H-30,114,7);
+    g.fillStyle='#00e5ff'; g.fillRect(W-138,H-30,114*clamp(Math.abs(c.speed)/590,0,1),7);
+    /* нитро */
+    g.fillStyle='rgba(8,11,20,.8)'; g.beginPath(); g.roundRect(12,H-56,180,44,10); g.fill();
+    g.strokeStyle='rgba(0,229,255,.4)'; g.stroke();
+    g.font=FB(11,800); g.textAlign='left'; g.fillStyle='#8b94ad'; g.fillText('НИТРО · SHIFT',24,H-38);
+    g.fillStyle='#1a2136'; g.fillRect(24,H-30,156,8);
+    g.fillStyle=c.nitro>25?'#00e5ff':'#ffb020'; g.fillRect(24,H-30,156*c.nitro/100,8);
+    /* миникарта */
+    const mw=188,mh=128,mx=W-mw-12,my=10,sxx=mw/WW,syy=mh/WH;
+    g.fillStyle='rgba(6,8,16,.85)'; g.fillRect(mx,my,mw,mh);
+    g.strokeStyle='rgba(0,229,255,.5)'; g.lineWidth=1.5; g.strokeRect(mx,my,mw,mh);
+    g.strokeStyle='#2a3450'; g.lineWidth=2;
+    for(const x of vRoads){ g.beginPath(); g.moveTo(mx+x*sxx,my); g.lineTo(mx+x*sxx,my+mh); g.stroke(); }
+    for(const y of hRoads){ g.beginPath(); g.moveTo(mx,my+y*syy); g.lineTo(mx+mw,my+y*syy); g.stroke(); }
+    g.fillStyle='#ff2fd6'; g.beginPath(); g.arc(mx+st.cp.x*sxx,my+st.cp.y*syy,3.5+Math.sin(st.cpPulse*5),0,7); g.fill();
+    for(const po of st.police){ g.fillStyle=Math.sin(t*8)>0?'#ff3d5e':'#2f6bff';
+      g.beginPath(); g.arc(mx+po.x*sxx,my+po.y*syy,2.5,0,7); g.fill(); }
+    g.save(); g.translate(mx+c.x*sxx,my+c.y*syy); g.rotate(c.a);
+    g.fillStyle='#00e5ff'; g.beginPath(); g.moveTo(5,0); g.lineTo(-4,-3.5); g.lineTo(-4,3.5); g.closePath(); g.fill(); g.restore();
+    if(st.bannerT>0){ g.font=F(30); g.textAlign='center';
+      g.fillStyle=`rgba(255,47,214,${clamp(st.bannerT,0,1)})`;
+      g.shadowColor='#ff2fd6'; g.shadowBlur=18; g.fillText(st.banner,W/2,H*0.32); g.shadowBlur=0; }
+    if(st.demo){ g.font=FB(13,800); g.textAlign='center'; g.fillStyle='rgba(255,157,234,.9)';
+      g.fillText('ДЕМО · КЛИК ПО ТВ ИЛИ PS5 — ИГРАТЬ ПО ПОЛНОЙ',W/2,H-14); }
+    if(st.paused) veil('ПАУЗА','#00e5ff','P — продолжить');
+    if(st.busted) veil('АРЕСТОВАН','#ff3d5e',`Кэш уполовинился · $ ${fmt$(st.cash)} · R — заново · ESC — выйти`);
+    function veil(title,color,sub){
+      g.fillStyle='rgba(4,6,12,.66)'; g.fillRect(0,0,W,H);
+      g.font=F(46); g.textAlign='center'; g.fillStyle=color;
+      g.shadowColor=color; g.shadowBlur=24; g.fillText(title,W/2,H/2-8); g.shadowBlur=0;
+      g.font=FB(15); g.fillStyle='#c6cde0'; g.fillText(sub,W/2,H/2+30);
+    }
+  }
+  restart();
+  return { st, update, draw, restart,
+    hud:()=>`$ ${fmt$(st.cash)} · ${'★'.repeat(st.stars)||'чисто'}`,
+    canvas, W, H };
+}
+
+const WT = createWarThunder(monCanvas);
+const GTA = createGTA(tvCanvas);
+
+/* ================================================================
+   СОСТОЯНИЯ ЭКРАНОВ: выкл → загрузка → игра/канал.
+   Монитор включает ПК и грузит War Thunder; ТВ — канал или GTA VI.
+   ================================================================ */
+const monState={ mode:'off', bootT:0, line:0, pendingFocus:false };
+const tvState={ mode:'off', bootT:0, pendingFocus:false, chanT:0, frame:0 };
+const BOOT_LINES=[
+  'NEBULA BIOS v5.9 — инициализация…',
+  'CPU: QUANTUM CORE X9 .......... OK',
+  'GPU: GEFORCE RTX 5090 32GB .... OK',
+  'RAM: 128 GB DDR5 .............. OK',
+  'SSD: 5 TB NVMe GEN5 ........... OK',
+  'ЗАПУСК WAR THUNDER…'
+];
+function drawScreenOff(g,W,H,label,standby){
+  g.fillStyle='#04060b'; g.fillRect(0,0,W,H);
+  const sh=g.createLinearGradient(0,0,W,H);
+  sh.addColorStop(0,'rgba(120,150,200,.05)'); sh.addColorStop(.5,'rgba(0,0,0,0)'); sh.addColorStop(1,'rgba(120,150,200,.03)');
+  g.fillStyle=sh; g.fillRect(0,0,W,H);
+  if(standby){ g.fillStyle='#ff3d5e'; g.beginPath(); g.arc(W-24,H-20,3.5,0,7); g.fill(); }
+  g.font=FB(13); g.fillStyle='#2a3450'; g.textAlign='right'; g.fillText(label,W-40,H-14);
+}
+function updateMonitor(dt,t){
+  const g=monCtx;
+  if(monState.mode==='off') return;
+  if(monState.mode==='boot'){
+    monState.bootT+=dt;
+    const idx=Math.min(BOOT_LINES.length,Math.floor(monState.bootT/0.42));
+    if(idx>monState.line){ monState.line=idx; beep(600+idx*70,0.05,'square',0.15); }
+    g.fillStyle='#04070c'; g.fillRect(0,0,MON_W,MON_H);
+    g.font='600 24px "Courier New",monospace'; g.textAlign='left';
+    for(let i=0;i<idx;i++){ g.fillStyle=i===BOOT_LINES.length-1?'#00e5ff':'#3dff9a';
+      g.fillText('> '+BOOT_LINES[i],60,70+i*46); }
+    const pr=clamp(monState.bootT/2.7,0,1);
+    g.fillStyle='#1a2136'; g.fillRect(60,MON_H-70,MON_W-120,14);
+    g.fillStyle='#00e5ff'; g.fillRect(60,MON_H-70,(MON_W-120)*pr,14);
+    g.font=FB(15); g.fillStyle='#8b94ad'; g.fillText('NEBULA 5000 · ЗАГРУЗКА '+Math.round(pr*100)+'%',60,MON_H-84);
+    monTex.needsUpdate=true;
+    if(monState.bootT>2.9){ monState.mode='game'; WT.st.demo=!monState.pendingFocus;
+      if(monState.pendingFocus){ monState.pendingFocus=false; openGame('wt'); } }
+    return;
+  }
+  if(monState.mode==='game'){
+    WT.update(dt,t); WT.draw(t); monTex.needsUpdate=true;
+    monGlow.intensity=(S.pc?7:0)*(0.85+0.15*Math.sin(t*7.3));
+  }
+}
+function drawChannel(g,W,H,t){
+  /* sci-fi синтвейв-канал, когда PS5 выключена */
+  const gr=g.createLinearGradient(0,0,0,H);
+  gr.addColorStop(0,'#0b0d1f'); gr.addColorStop(.55,'#2a1048'); gr.addColorStop(.56,'#12081f'); gr.addColorStop(1,'#08060f');
+  g.fillStyle=gr; g.fillRect(0,0,W,H);
+  for(let i=0;i<40;i++){ g.fillStyle=`rgba(255,255,255,${0.3+0.5*Math.sin(t*2+i)})`;
+    g.fillRect((i*97)%W,(i*53)%(H*0.4),2,2); }
+  const sun=g.createLinearGradient(0,H*0.14,0,H*0.55);
+  sun.addColorStop(0,'#ffb020'); sun.addColorStop(1,'#ff2fd6');
+  g.fillStyle=sun; g.beginPath(); g.arc(W/2,H*0.55,H*0.3,Math.PI,0); g.fill();
+  g.fillStyle='#12081f';
+  for(let i=0;i<5;i++) g.fillRect(0,H*0.32+i*H*0.045,W,H*0.012+i*2);
+  g.strokeStyle='rgba(0,229,255,.55)'; g.lineWidth=2;
+  const off=(t*60)%80;
+  for(let i=0;i<12;i++){ const y=H*0.56+((i*80+off)%400)*((i*80+off)%400)/900;
+    if(y<H){ g.beginPath(); g.moveTo(0,y); g.lineTo(W,y); g.stroke(); } }
+  for(let i=0;i<15;i++){ g.beginPath(); g.moveTo(W/2+(i-7)*40,H*0.56); g.lineTo(W/2+(i-7)*260,H); g.stroke(); }
+  g.fillStyle='rgba(8,11,20,.85)'; g.fillRect(0,H-46,W,46);
+  g.font=FB(17,800); g.fillStyle='#00e5ff'; g.textAlign='left';
+  const tick='NEON TV ⟡ SCI-FI FM ⟡ НЕОНОВЫЙ ВЕЧЕР ⟡ PS5 PRO В РЕЖИМЕ ОЖИДАНИЯ ⟡ КЛИК ПО КОНСОЛИ — ЗАПУСК GTA VI ⟡ ';
+  const tw=g.measureText(tick).width, tx=-((t*80)%tw);
+  g.fillText(tick,tx,H-17); g.fillText(tick,tx+tw,H-17);
+  const now=new Date();
+  g.font=F(22); g.textAlign='right'; g.fillStyle='#fff';
+  g.fillText(String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),W-18,34);
+  g.font=F(16); g.textAlign='left'; g.fillStyle='#ff2fd6'; g.fillText('NEON TV · 50″',18,32);
+}
+function updateTV(dt,t){
+  const g=tvCtx;
+  if(tvState.mode==='off') return;
+  if(tvState.mode==='psboot'){
+    tvState.bootT+=dt;
+    g.fillStyle='#04060b'; g.fillRect(0,0,TV_W,TV_H);
+    g.font=F(64); g.textAlign='center'; g.fillStyle='#fff';
+    g.shadowColor='#2f6bff'; g.shadowBlur=24; g.fillText('PS5 PRO',TV_W/2,TV_H/2-20); g.shadowBlur=0;
+    g.font=FB(16); g.fillStyle='#8b94ad'; g.fillText('SONY NEBULA EDITION · SSD ЗАГРУЗКА',TV_W/2,TV_H/2+16);
+    const pr=clamp(tvState.bootT/1.3,0,1);
+    g.fillStyle='#1a2136'; g.fillRect(TV_W/2-180,TV_H/2+50,360,8);
+    g.fillStyle='#2f6bff'; g.fillRect(TV_W/2-180,TV_H/2+50,360*pr,8);
+    tvTex.needsUpdate=true;
+    if(tvState.bootT>1.4){ tvState.mode='gtasplash'; tvState.bootT=0; sweep(220,880,0.6,0.2); }
+    return;
+  }
+  if(tvState.mode==='gtasplash'){
+    tvState.bootT+=dt;
+    const gr=g.createLinearGradient(0,0,TV_W,TV_H);
+    gr.addColorStop(0,'#ff2fd6'); gr.addColorStop(.5,'#a855f7'); gr.addColorStop(1,'#00b8d9');
+    g.fillStyle=gr; g.fillRect(0,0,TV_W,TV_H);
+    g.fillStyle='rgba(255,255,255,.92)'; g.beginPath(); g.arc(TV_W/2,TV_H*0.42,110,0,7); g.fill();
+    g.fillStyle='#a855f7'; for(let i=0;i<4;i++) g.fillRect(0,TV_H*0.42+i*22,TV_W,7+i*2);
+    g.fillStyle='rgba(8,6,16,.9)';
+    for(let i=0;i<12;i++) g.fillRect(i*90,TV_H-120-((i*67)%90),64,200);
+    g.font=F(96); g.textAlign='center'; g.fillStyle='#fff';
+    g.shadowColor='#ff2fd6'; g.shadowBlur=30; g.fillText('GTA VI',TV_W/2,TV_H*0.52); g.shadowBlur=0;
+    g.font=FB(20,800); g.fillStyle='#12081f'; g.fillText('VICE CITY · NEO EDITION',TV_W/2,TV_H*0.52+36);
+    const pr=clamp(tvState.bootT/1.7,0,1);
+    g.fillStyle='rgba(8,6,16,.5)'; g.fillRect(TV_W/2-200,TV_H-60,400,10);
+    g.fillStyle='#fff'; g.fillRect(TV_W/2-200,TV_H-60,400*pr,10);
+    tvTex.needsUpdate=true;
+    if(tvState.bootT>1.8){ tvState.mode='gta'; GTA.st.demo=!tvState.pendingFocus;
+      if(tvState.pendingFocus){ tvState.pendingFocus=false; openGame('gta'); } }
+    return;
+  }
+  if(tvState.mode==='gta'){ GTA.update(dt,t); GTA.draw(t); tvTex.needsUpdate=true;
+    tvGlow.color.set(PAL.magenta); tvGlow.intensity=S.tv?6:0; return; }
+  if(tvState.mode==='channel'){
+    tvState.frame++;
+    if(tvState.frame%2===0){ drawChannel(g,TV_W,TV_H,t); tvTex.needsUpdate=true; }
+    tvGlow.color.set(PAL.purple); tvGlow.intensity=S.tv?5:0;
+  }
+}
+/* первичная отрисовка выключенных экранов */
+drawScreenOff(monCtx,MON_W,MON_H,'NEBULA 5000 · 5 М',true); monTex.needsUpdate=true;
+drawScreenOff(tvCtx,TV_W,TV_H,'NEON TV · 50″',false); tvTex.needsUpdate=true;
+
+/* ================================================================
+   ДЕЙСТВИЯ УСТРОЙСТВ (клик по объекту или кнопки пульта)
+   ================================================================ */
+function toast(msg){ const el=$('toast'); el.textContent=msg; el.classList.add('show');
+  clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.remove('show'),2400); }
+function setDoor(open){
+  S.door=open; doorState.target=open?1:0;
+  sweep(open?180:480,open?520:160,0.45,0.16); noiseBurst(0.3,600,0.12);
+  toast(open?'Шлюз открыт — сквозняк из коридора 🚪':'Шлюз закрыт. Берлога в коконе.');
+}
+function setLamp(on){
+  S.lampOn=on; $('tLamp').checked=on;
+  beep(on?1200:700,0.04,'square',0.18);
+}
+function setChand(ch,on){
+  ch.on=on; if(ch.idx===0) S.ch1=on; else S.ch2=on;
+  beep(on?900:500,0.06,'triangle',0.2);
+}
+function setPC(on){
+  S.pc=on;
+  if(on){
+    monState.mode='boot'; monState.bootT=0; monState.line=0;
+    towerGlow.intensity=3;
+    toast('ПК ожил: RTX 5090 раскрутила вентиляторы 🖥');
+  } else {
+    monState.mode='off'; monState.pendingFocus=false;
+    drawScreenOff(monCtx,MON_W,MON_H,'NEBULA 5000 · 5 М',true); monTex.needsUpdate=true;
+    towerGlow.intensity=0; monGlow.intensity=0;
+    if(overlayGame==='wt') closeGame();
+    /* гасим клавиатуру */
+    const c=new THREE.Color(0x20242e);
+    for(let i=0;i<128;i++) keys.setColorAt(i,c);
+    keys.instanceColor.needsUpdate=true;
+    beep(400,0.15,'sine',0.2);
+  }
+}
+function setTV(on){
+  S.tv=on;
+  if(on){
+    tvState.mode=S.ps?'psboot':'channel'; tvState.bootT=0;
+    noiseBurst(0.15,3000,0.18); beep(520,0.1,'sine',0.2);
+    if(!S.ps) toast('ТВ 50″ в эфире — NEON TV вещает 📺');
+  } else {
+    tvState.mode='off'; tvState.pendingFocus=false;
+    drawScreenOff(tvCtx,TV_W,TV_H,'NEON TV · 50″',false); tvTex.needsUpdate=true;
+    tvGlow.intensity=0;
+    if(overlayGame==='gta') closeGame();
+    if(S.ps){ S.ps=false; psLEDMat.emissiveIntensity=0.15; }
+    beep(300,0.12,'sine',0.2);
+  }
+}
+function setPS(on){
+  S.ps=on;
+  if(on){
+    psLEDMat.emissiveIntensity=3;
+    if(!S.tv){ S.tv=true; }
+    tvState.mode='psboot'; tvState.bootT=0;
+    beep(880,0.12,'sine',0.25); beep(1174,0.18,'sine',0.25,0.12);
+    toast('PS5 PRO зажгла ТВ — грузим GTA VI 🎮');
+  } else {
+    psLEDMat.emissiveIntensity=0.15;
+    if(overlayGame==='gta') closeGame();
+    if(S.tv){ tvState.mode='channel'; tvState.pendingFocus=false; }
+    toast('PS5 PRO ушла в сон. ТВ остался на канале.');
+    beep(600,0.1,'sine',0.2); beep(400,0.14,'sine',0.2,0.1);
+  }
+}
+function launchWT(){
+  if(!S.pc){ monState.pendingFocus=true; setPC(true); }
+  else if(monState.mode==='boot'){ monState.pendingFocus=true; }
+  else openGame('wt');
+}
+function launchGTA(){
+  if(!S.ps){ tvState.pendingFocus=true; setPS(true); }
+  else if(tvState.mode==='psboot'||tvState.mode==='gtasplash'){ tvState.pendingFocus=true; }
+  else if(!S.tv){ setTV(true); tvState.pendingFocus=true; }
+  else openGame('gta');
+}
+
+/* ================================================================
+   ПОЛНОЭКРАННЫЙ РЕЖИМ ИГРЫ: тот же canvas монтируется в оверлей,
+   оставаясь живой текстурой экрана в 3D-комнате.
+   ================================================================ */
+let overlayGame=null, engineNode=null, skidNode=null;
+const keys=new Set();
+function fitStage(){
+  const game=overlayGame==='wt'?WT:GTA; if(!game) return;
+  const stage=$('stage'), pad=24;
+  const aw=stage.clientWidth-pad, ah=stage.clientHeight-pad;
+  const scale=Math.min(aw/game.W,ah/game.H);
+  game.canvas.style.width=(game.W*scale)+'px';
+  game.canvas.style.height=(game.H*scale)+'px';
+}
+function openGame(which){
+  if(overlayGame) closeGame();
+  overlayGame=which;
+  const game=which==='wt'?WT:GTA;
+  game.st.demo=false; game.st.paused=false;
+  document.body.classList.add('playing');
+  $('stage').appendChild(game.canvas);
+  $('otitle').textContent=which==='wt'?'WAR THUNDER · АРКАДНЫЙ ТАНКОВЫЙ БОЙ':'GTA VI · NEO-VICE CITY';
+  $('ofhint').innerHTML=which==='wt'
+    ?'<kbd>W A S D</kbd> корпус · <kbd>Мышь</kbd> прицел · <kbd>ЛКМ / Space</kbd> огонь · <kbd>P</kbd> пауза · <kbd>R</kbd> заново · <kbd>Esc</kbd> выход'
+    :'<kbd>W A S D / стрелки</kbd> газ и руль · <kbd>Space</kbd> ручник-дрифт · <kbd>Shift</kbd> нитро · <kbd>P</kbd> пауза · <kbd>R</kbd> заново · <kbd>Esc</kbd> выход';
+  /* сенсорные кнопки действий */
+  const pa=$('padAct'); pa.innerHTML='';
+  const mk=(label,k,cls='')=>{ const b=document.createElement('button');
+    b.className='pbtn wide '+cls; b.textContent=label; b.dataset.k=k; pa.appendChild(b); };
+  if(which==='wt') mk('ОГОНЬ','Space','fire');
+  else { mk('НИТРО','ShiftLeft'); mk('ДРИФТ','Space'); }
+  bindPads();
+  controls.enabled=false;
+  hideTooltip();
+  fitStage();
+  engineNode=makeEngine(which==='wt'?48:70);
+  if(which==='gta') skidNode=makeSkidNoise();
+  beep(880,0.08,'square',0.2); beep(1320,0.1,'square',0.2,0.08);
+}
+function closeGame(){
+  if(!overlayGame) return;
+  const game=overlayGame==='wt'?WT:GTA;
+  game.st.demo=true; game.st.paused=false; game.st.stars=0;
+  game.canvas.remove();
+  document.body.classList.remove('playing');
+  controls.enabled=true;
+  stopGameAudio(); engineNode=null; skidNode=null;
+  keys.clear(); WT.inp.down=false;
+  overlayGame=null;
+}
+$('oExit').onclick=closeGame;
+$('oPause').onclick=()=>{ if(!overlayGame) return;
+  const st=(overlayGame==='wt'?WT:GTA).st; st.paused=!st.paused;
+  $('oPause').textContent=st.paused?'▶ Продолжить':'⏸ Пауза'; beep(600,0.05); };
+$('oRestart').onclick=()=>{ if(!overlayGame) return;
+  (overlayGame==='wt'?WT:GTA).restart(); (overlayGame==='wt'?WT:GTA).st.demo=false;
+  $('oPause').textContent='⏸ Пауза'; beep(880,0.08); };
+/* мышь по игровому canvas */
+for(const game of [WT,GTA]){
+  const cv=game.canvas;
+  cv.addEventListener('pointermove',e=>{
+    const r=cv.getBoundingClientRect();
+    if(game===WT){ WT.inp.mx=(e.clientX-r.left)*game.W/r.width; WT.inp.my=(e.clientY-r.top)*game.H/r.height; }
+  });
+  cv.addEventListener('pointerdown',e=>{
+    const r=cv.getBoundingClientRect();
+    if(game===WT){ WT.inp.mx=(e.clientX-r.left)*game.W/r.width; WT.inp.my=(e.clientY-r.top)*game.H/r.height; WT.inp.down=true; }
+    e.preventDefault();
+  });
+  cv.addEventListener('pointerup',()=>{ if(game===WT) WT.inp.down=false; });
+  cv.addEventListener('pointerleave',()=>{ if(game===WT) WT.inp.down=false; });
+  cv.addEventListener('contextmenu',e=>e.preventDefault());
+}
+function bindPads(){
+  document.querySelectorAll('.pbtn').forEach(b=>{
+    const k=b.dataset.k;
+    const on=e=>{ e.preventDefault(); keys.add(k); };
+    const off=e=>{ e.preventDefault(); keys.delete(k); };
+    b.onpointerdown=on; b.onpointerup=off; b.onpointerleave=off; b.onpointercancel=off;
+  });
+}
+window.addEventListener('keydown',e=>{
+  initAudio();
+  if(!overlayGame) return;
+  const game=overlayGame==='wt'?WT:GTA;
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','ShiftLeft'].includes(e.code)) e.preventDefault();
+  if(e.code==='Escape'){ closeGame(); return; }
+  if(e.code==='KeyP'){ $('oPause').click(); return; }
+  if(e.code==='KeyR'){ game.restart(); game.st.demo=false; $('oPause').textContent='⏸ Пауза'; return; }
+  keys.add(e.code);
+});
+window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('blur',()=>{ keys.clear(); WT.inp.down=false; });
+
+/* ================================================================
+   RAYCASTER: наведение и клики по интерактивным предметам
+   ================================================================ */
+const raycaster=new THREE.Raycaster();
+const pointer=new THREE.Vector2();
+const interactives=[];
+function registerInteractive(root,meshes,name,hintFn,action){
+  const box3=new THREE.Box3().setFromObject(root);
+  const size=box3.getSize(new THREE.Vector3()), center=box3.getCenter(new THREE.Vector3());
+  const aura=new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x+0.1,size.y+0.1,size.z+0.1)),
+    new THREE.LineBasicMaterial({ color:PAL.cyan, transparent:true, opacity:0.9 }));
+  aura.position.copy(center); aura.visible=false; scene.add(aura);
+  neonRegistry.push({m:aura.material, role:'p', basic:true, line:true});
+  const entry={root,meshes,name,hintFn,action,aura};
+  meshes.forEach(m=>m.userData.interactive=entry);
+  interactives.push(entry); return entry;
+}
+const rayMeshes=[];
+function collect(entry){ rayMeshes.push(...entry.meshes); }
+collect(registerInteractive(doorGroup,[doorL,doorR], 'ДВЕРЬ-ШЛЮЗ',
+  ()=>S.door?'Клик — закрыть шлюз':'Клик — открыть шлюз', ()=>setDoor(!S.door)));
+collect(registerInteractive(monScreen,[monScreen], 'МОНИТОР 5 М',
+  ()=>!S.pc?'Клик — включить ПК и запустить War Thunder':(monState.mode==='game'?'Клик — играть в War Thunder':'Загрузка…'),
+  ()=>{ if(!S.pc) launchWT(); else if(monState.mode==='game') openGame('wt'); }));
+collect(registerInteractive(tower,[tower.children[0],gpu], 'СИСТЕМНЫЙ БЛОК',
+  ()=>S.pc?'RTX 5090 · 128 ГБ · SSD 5 ТБ — клик: выключить':'RTX 5090 · 128 ГБ · SSD 5 ТБ — клик: включить',
+  ()=>setPC(!S.pc)));
+collect(registerInteractive(tvScreen,[tvScreen,tvFrame], 'ТЕЛЕВИЗОР 50″',
+  ()=>!S.tv?'Клик — включить ТВ':(tvState.mode==='gta'?'Клик — играть в GTA VI':'Клик — выключить ТВ'),
+  ()=>{ if(!S.tv) setTV(true); else if(tvState.mode==='gta') openGame('gta'); else setTV(false); }));
+collect(registerInteractive(psGrp,[psCore,plateL,plateR], 'PS5 PRO',
+  ()=>S.ps?'Клик — усыпить консоль':'Клик — включить PS5 + ТВ и запустить GTA VI',
+  ()=>setPS(!S.ps)));
+collect(registerInteractive(lampGrp,[lampHead,bulb,...lampGrp.children.filter(c=>c.isMesh)], 'ЛАМПА',
+  ()=>S.lampOn?'Клик — выключить свет':'Клик — включить свет', ()=>setLamp(!S.lampOn)));
+chandeliers.forEach((ch,i)=>collect(registerInteractive(ch.group,
+  ch.group.children.filter(c=>c.isMesh&&c.geometry.type==='TorusGeometry'),
+  'ЛЮСТРА-КОЛЬЦО '+(i+1), ()=>ch.on?'Клик — погасить':'Клик — зажечь', ()=>setChand(ch,!ch.on))));
+let hovered=null;
+const tooltipEl=$('tooltip');
+function hideTooltip(){ tooltipEl.style.display='none'; if(hovered){hovered.aura.visible=false; hovered=null;} renderer.domElement.style.cursor=''; }
+function pickAt(cx,cy){
+  pointer.x=(cx/innerWidth)*2-1; pointer.y=-(cy/innerHeight)*2+1;
+  raycaster.setFromCamera(pointer,camera);
+  const hits=raycaster.intersectObjects(rayMeshes,false);
+  return hits.length?hits[0].object.userData.interactive:null;
+}
+let downPos=null,downTime=0;
+renderer.domElement.addEventListener('pointerdown',e=>{ initAudio(); downPos=[e.clientX,e.clientY]; downTime=performance.now(); });
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!downPos) return;
+  const moved=Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1]);
+  if(moved<6&&performance.now()-downTime<450){
+    const hit=pickAt(e.clientX,e.clientY);
+    if(hit) hit.action();
+  }
+  downPos=null;
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(overlayGame||COARSE) return;
+  const hit=pickAt(e.clientX,e.clientY);
+  if(hit!==hovered){
+    if(hovered) hovered.aura.visible=false;
+    hovered=hit;
+    if(hit){ hit.aura.visible=true;
+      tooltipEl.querySelector('b').textContent=hit.name;
+      tooltipEl.style.display='block';
+      renderer.domElement.style.cursor='pointer';
+    } else hideTooltip();
+  }
+  if(hit){
+    tooltipEl.querySelector('span').textContent=hit.hintFn();
+    tooltipEl.style.left=clamp(e.clientX+16,8,innerWidth-270)+'px';
+    tooltipEl.style.top=clamp(e.clientY+16,8,innerHeight-70)+'px';
+  }
+});
+renderer.domElement.addEventListener('pointerleave',hideTooltip);
+
+/* ================================================================
+   ПУЛЬТ: привязка всех контролов, синхронизация состояний
+   ================================================================ */
+function setNeon(hex,hex2){
+  S.neonHex=hex; S.neon2Hex=hex2||autoSecondary(hex);
+  const c1=new THREE.Color(S.neonHex), c2=new THREE.Color(S.neon2Hex);
+  for(const e of neonRegistry){
+    const c=e.role==='p'?c1:c2;
+    if(e.basic){ e.m.color.copy(c); }
+    else { e.m.emissive.copy(c); }
+  }
+  accentP.color.copy(c1); accentS.color.copy(c2);
+  corridorLight.color.copy(c1); monGlow.color.copy(c1);
+  droneLight.color.copy(c1); doorShaft.material.color.copy(c1);
+  chandeliers.forEach(ch=>ch.ringMat1.emissive.copy(new THREE.Color(0xffffff).lerp(c1,0.4)));
+  document.documentElement.style.setProperty('--c1',S.neonHex);
+  document.documentElement.style.setProperty('--c2',S.neon2Hex);
+  signArt.redraw();
+  $('colNeon').value=S.neonHex;
+  document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.c===S.neonHex));
+}
+function autoSecondary(hex){
+  const map={'#00e5ff':'#a855f7','#a855f7':'#00e5ff','#ff2fd6':'#00e5ff','#7cff4f':'#a855f7','#ffb020':'#ff2fd6'};
+  if(map[hex]) return map[hex];
+  const hsl={}; new THREE.Color(hex).getHSL(hsl);
+  return '#'+new THREE.Color().setHSL((hsl.h+0.38)%1,1,0.6).getHexString();
+}
+function setShadowSize(light,size){
+  light.shadow.mapSize.set(size,size);
+  if(light.shadow.map){ light.shadow.map.dispose(); light.shadow.map=null; }
+}
+function setQuality(q){
+  S.quality=q; $('selQ').value=q;
+  const dpr=q==='high'?Math.min(devicePixelRatio,2):q==='med'?Math.min(devicePixelRatio,1.5):1;
+  renderer.setPixelRatio(dpr); composer.setPixelRatio(dpr);
+  renderer.setSize(innerWidth,innerHeight); composer.setSize(innerWidth,innerHeight);
+  const sh=q==='low'?512:1024;
+  chandeliers.forEach(ch=>setShadowSize(ch.spot,sh));
+  lampSpot.castShadow=q!=='low';
+  bloomPass.enabled=q!=='low'&&S.bloom>0.01;
+  dustGeo.setDrawRange(0,Math.floor(DUST_N*S.dust*(q==='low'?0.5:1)));
+}
+function applyAll(){
+  $('rChand').value=S.chand; $('vChand').textContent='×'+S.chand.toFixed(2);
+  $('rNeon').value=S.neon; $('vNeon').textContent='×'+S.neon.toFixed(2);
+  $('rBloom').value=S.bloom; $('vBloom').textContent='×'+S.bloom.toFixed(2);
+  $('rFog').value=S.fog; $('vFog').textContent=Math.round(S.fog/0.03*100)+'%';
+  $('rDust').value=S.dust; $('vDust').textContent=Math.round(S.dust*100)+'%';
+  $('rCamSpeed').value=S.camSpeed; $('vCam').textContent='×'+S.camSpeed.toFixed(2);
+  $('rVol').value=S.vol; $('vVol').textContent=Math.round(S.vol*100)+'%';
+  $('tAuto').checked=S.auto; $('tLamp').checked=S.lampOn;
+  controls.autoRotate=S.auto; controls.autoRotateSpeed=S.camSpeed*2;
+  scene.fog.density=S.fog;
+  bloomPass.strength=S.bloom; bloomPass.enabled=S.quality!=='low'&&S.bloom>0.01;
+  dustGeo.setDrawRange(0,Math.floor(DUST_N*S.dust*(S.quality==='low'?0.5:1)));
+  applyVolume(); setNeon(S.neonHex,S.neon2Hex);
+}
+function bindRange(id,valId,fmt,fn){
+  $(id).addEventListener('input',e=>{ const v=parseFloat(e.target.value);
+    $(valId).textContent=fmt(v); fn(v); });
+}
+bindRange('rChand','vChand',v=>'×'+v.toFixed(2),v=>S.chand=v);
+bindRange('rNeon','vNeon',v=>'×'+v.toFixed(2),v=>S.neon=v);
+bindRange('rBloom','vBloom',v=>'×'+v.toFixed(2),v=>{ S.bloom=v; bloomPass.strength=v; bloomPass.enabled=S.quality!=='low'&&v>0.01; });
+bindRange('rFog','vFog',v=>Math.round(v/0.03*100)+'%',v=>{ S.fog=v; scene.fog.density=v; });
+bindRange('rDust','vDust',v=>Math.round(v*100)+'%',v=>{ S.dust=v; dustGeo.setDrawRange(0,Math.floor(DUST_N*v*(S.quality==='low'?0.5:1))); });
+bindRange('rCamSpeed','vCam',v=>'×'+v.toFixed(2),v=>{ S.camSpeed=v; controls.autoRotateSpeed=v*2; });
+bindRange('rVol','vVol',v=>Math.round(v*100)+'%',v=>{ S.vol=v; applyVolume(); });
+$('tAuto').addEventListener('change',e=>{ S.auto=e.target.checked; controls.autoRotate=S.auto; });
+$('tLamp').addEventListener('change',e=>setLamp(e.target.checked));
+$('selQ').addEventListener('change',e=>setQuality(e.target.value));
+$('colNeon').addEventListener('input',e=>setNeon(e.target.value));
+document.querySelectorAll('.sw').forEach(b=>b.addEventListener('click',()=>setNeon(b.dataset.c)));
+$('qDoor').onclick=()=>setDoor(!S.door);
+$('qWT').onclick=launchWT;
+$('qGTA').onclick=launchGTA;
+$('qTV').onclick=()=>setTV(!S.tv);
+$('qChand').onclick=()=>{ const on=!(chandeliers[0].on&&chandeliers[1].on);
+  chandeliers.forEach(ch=>setChand(ch,on)); toast(on?'Люстры зажгли берлогу 💡':'Полумрак. Атмосферно.'); };
+$('btnHome').onclick=()=>flyHome();
+$('btnReset').onclick=()=>{
+  Object.assign(S,JSON.parse(JSON.stringify(DEFAULTS)));
+  if(COARSE) S.quality='med';
+  setDoor(false); setLamp(true); chandeliers.forEach(ch=>setChand(ch,true));
+  if(S.pc!==DEFAULTS.pc) setPC(false);
+  if(overlayGame) closeGame();
+  if(S.tv) setTV(false);
+  setQuality(S.quality); applyAll(); flyHome();
+  toast('Заводские настройки. Скучно, но честно.');
+};
+$('btnRand').onclick=()=>{
+  const presets=['#00e5ff','#a855f7','#ff2fd6','#7cff4f','#ffb020'];
+  const a=presets[(Math.random()*presets.length)|0];
+  let b=presets[(Math.random()*presets.length)|0]; if(b===a) b=autoSecondary(a);
+  S.bloom=rnd(0.35,1.1); S.fog=rnd(0.004,0.022); S.dust=rnd(0.3,1);
+  S.chand=rnd(0.7,1.5); S.neon=rnd(0.7,1.6);
+  setNeon(a,b); applyAll();
+  toast('Вайб перекручен 🎛 Смотрится дерзко.');
+};
+let shotFlag=false;
+$('btnShot').onclick=()=>{ shotFlag=true; };
+$('btnHelp').onclick=()=>$('hint').classList.toggle('min');
+function renderSoundIcons(){
+  const off=S.muted;
+  $('btnSound').classList.toggle('off',off);
+  $('btnSound').querySelectorAll('.w1,.w2').forEach(p=>p.style.display=off?'none':'');
+  $('btnSound').querySelectorAll('.mx').forEach(p=>p.style.display=off?'':'none');
+  $('oSound').textContent=off?'🔇':'🔊';
+}
+function toggleMute(){ S.muted=!S.muted; applyVolume(); renderSoundIcons();
+  if(!S.muted) beep(880,0.06,'sine',0.2); }
+$('btnSound').onclick=toggleMute;
+$('oSound').onclick=toggleMute;
+renderSoundIcons();
+window.addEventListener('pointerdown',initAudio,{once:false});
+
+/* Плавный перелёт камеры домой / влёт при загрузке */
+const camTween={active:false,t:0,dur:2.2,fromP:new THREE.Vector3(),toP:new THREE.Vector3(),fromT:new THREE.Vector3(),toT:new THREE.Vector3()};
+function flyTo(pos,tgt,dur=1.6){
+  camTween.active=true; camTween.t=0; camTween.dur=dur;
+  camTween.fromP.copy(camera.position); camTween.toP.copy(pos);
+  camTween.fromT.copy(controls.target); camTween.toT.copy(tgt);
+  controls.enabled=false;
+}
+function flyHome(){ flyTo(CAM_HOME.pos,CAM_HOME.tgt,1.6); }
+
+/* ================================================================
+   ГЛАВНЫЙ ЦИКЛ: один rAF на всё — камера, анимации, экраны, рендер
+   ================================================================ */
+let T=0, last=performance.now(), fpsN=0, fpsT=0, frameN=0;
+const tmpColor=new THREE.Color();
+function tick(now){
+  requestAnimationFrame(tick);
+  const dt=Math.min(0.05,(now-last)/1000); last=now; T+=dt; frameN++;
+  /* перелёт камеры */
+  if(camTween.active){
+    camTween.t+=dt; const k=clamp(camTween.t/camTween.dur,0,1), e=1-Math.pow(1-k,3);
+    camera.position.lerpVectors(camTween.fromP,camTween.toP,e);
+    controls.target.lerpVectors(camTween.fromT,camTween.toT,e);
+    if(k>=1){ camTween.active=false; if(!overlayGame) controls.enabled=true; }
+  }
+  controls.update();
+  /* дверь: плавное разъезжание панелей */
+  doorState.p+=(doorState.target-doorState.p)*Math.min(1,dt*3.2);
+  const dp=doorState.p*doorState.p*(3-2*doorState.p);
+  doorL.position.x=5.66-0.94*dp; doorR.position.x=6.54+0.94*dp;
+  corridorLight.intensity=26*dp*S.neon;
+  doorShaft.material.opacity=0.07*dp*S.neon;
+  /* лампа */
+  const lampI=S.lampOn?30:0;
+  lampSpot.intensity+=(lampI-lampSpot.intensity)*Math.min(1,dt*8);
+  bulbMat.emissiveIntensity=S.lampOn?2.5:0.05;
+  lampCone.visible=S.lampOn;
+  /* люстры */
+  chandeliers.forEach(ch=>{
+    const target=ch.on?140*S.chand:0;
+    ch.spot.intensity+=(target-ch.spot.intensity)*Math.min(1,dt*6);
+    const e=ch.on?2.2*S.chand:0.04;
+    ch.ringMat1.emissiveIntensity+=(e-ch.ringMat1.emissiveIntensity)*Math.min(1,dt*6);
+    ch.ringMat2.emissiveIntensity=ch.on?1.8*S.chand*S.neon:0.04;
+    ch.bulbM.emissiveIntensity=ch.on?3*S.chand:0.05;
+    ch.cone.material.opacity=ch.on?0.05*S.chand:0;
+    ch.bulbs.rotation.y+=dt*0.15;
+  });
+  /* неоновая яркость на всех материалах */
+  for(const e of neonRegistry){
+    if(!e.basic&&!e.line) e.m.emissiveIntensity=(e.m.userData.baseI||2)*S.neon;
+  }
+  accentP.intensity=10*S.neon; accentS.intensity=12*S.neon;
+  signMat.opacity=0.92+0.08*Math.sin(T*1.7)+(Math.random()<0.006?-0.35:0);
+  holo.rotation.y+=dt*1.2; holo.position.y=0.87+Math.sin(T*2)*0.012;
+  holoMat.emissiveIntensity=(1.5+0.5*Math.sin(T*3))*S.neon;
+  /* вентиляторы ПК */
+  if(S.pc) fans.forEach((f,i)=>f.rotation.z+=dt*(8+i*2));
+  towerLEDMat.emissiveIntensity=S.pc?(2+0.6*Math.sin(T*4))*S.neon:0.1;
+  ramMats.forEach((m,i)=>m.emissiveIntensity=S.pc?(1.8+0.6*Math.sin(T*3+i))*S.neon:0.05);
+  /* RGB-волна клавиатуры (128 клавиш) и кольцо мыши */
+  if(S.pc&&frameN%2===0){
+    const hsl={}; new THREE.Color(S.neonHex).getHSL(hsl);
+    let i=0;
+    for(let r=0;r<8;r++) for(let c=0;c<16;c++){
+      tmpColor.setHSL((hsl.h+(c+r)*0.018+T*0.12)%1,1,0.55);
+      keys.setColorAt(i++,tmpColor);
+    }
+    keys.instanceColor.needsUpdate=true;
+  }
+  mouseRingMat.color.setHSL((T*0.15)%1,1,S.pc?0.55:0.12);
+  /* PS5 LED пульсирует при работе */
+  if(S.ps) psLEDMat.emissiveIntensity=2.4+0.8*Math.sin(T*2.5);
+  /* дрон-патруль */
+  drone.position.set(1.4+Math.cos(T*0.35)*1.5, 2.65+Math.sin(T*1.3)*0.12, 1.6+Math.sin(T*0.35)*1.5);
+  drone.rotation.y=-T*0.35+Math.PI/2;
+  droneLight.intensity=3*S.neon;
+  /* пылинки дрейфуют вверх */
+  const dpArr=dustGeo.attributes.position.array;
+  for(let i=0;i<DUST_N;i++){
+    dpArr[i*3+1]+=dustVel[i]*dt;
+    dpArr[i*3]+=Math.sin(T*0.5+i)*0.0006;
+    if(dpArr[i*3+1]>4.1) dpArr[i*3+1]=0.1;
+  }
+  dustGeo.attributes.position.needsUpdate=true;
+  /* экраны и игры */
+  updateMonitor(dt,T); updateTV(dt,T);
+  /* подсветка наведения пульсирует */
+  if(hovered) hovered.aura.material.opacity=0.55+0.35*Math.sin(T*6);
+  /* звук двигателей в фокус-режиме */
+  if(overlayGame==='wt'&&engineNode){
+    const moving=Math.abs(WT.st.player.v)>10;
+    engineNode.g.gain.value=S.muted?0:(moving?0.05:0.018);
+    engineNode.o.frequency.value=44+Math.abs(WT.st.player.v)*0.12;
+  }
+  if(overlayGame==='gta'&&engineNode){
+    const c=GTA.st.car;
+    engineNode.o.frequency.value=60+Math.abs(c.speed)*0.42;
+    engineNode.g.gain.value=S.muted?0:(0.028+Math.abs(c.throttle)*0.035);
+    if(skidNode) skidNode.g.gain.value=S.muted?0:(c.drift?0.1:0);
+  }
+  /* HUD-чип оверлея */
+  if(overlayGame&&frameN%15===0)
+    $('ochip').textContent=(overlayGame==='wt'?WT:GTA).hud();
+  composer.render();
+  /* скриншот сразу после рендера — буфер ещё валиден */
+  if(shotFlag){ shotFlag=false;
+    try{ const a=document.createElement('a');
+      a.download='chisto-dlya-menya.png';
+      a.href=renderer.domElement.toDataURL('image/png'); a.click();
+      toast('Скриншот в кармане 📸'); }catch(e){ toast('Скриншот не вышел 😢'); } }
+  /* FPS */
+  fpsN++; fpsT+=dt;
+  if(fpsT>=0.5){ $('fps').textContent=Math.round(fpsN/fpsT)+' FPS'; fpsN=0; fpsT=0; }
+}
+
+/* ================================================================
+   РЕСАЙЗ И ЗАПУСК
+   ================================================================ */
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight); composer.setSize(innerWidth,innerHeight);
+  if(overlayGame) fitStage();
+});
+setQuality(S.quality);
+applyAll();
+requestAnimationFrame(tick);
+/* влёт камеры и снятие загрузочного экрана */
+setTimeout(()=>{
+  $('loader').classList.add('hide');
+  flyTo(CAM_HOME.pos,CAM_HOME.tgt,2.4);
+  setTimeout(()=>$('loader').remove(),800);
+  toast('Берлога готова. Кликай по предметам — они живые.');
+},450);
+</script>
+</body>
+</html>
